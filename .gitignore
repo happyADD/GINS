@@ -1,0 +1,134 @@
+# ========================
+# MCU 编译过程文件（更全）
+# ========================
+
+# 目标文件与中间汇编
+*.o
+*.obj
+*.d
+*.elf
+*.out
+*.axf
+*.bin
+*.hex
+*.srec
+*.s19
+*.s28
+*.map
+*.lst
+*.lss
+*.stackdump
+*.crf
+*.dmp
+*.htm           # Keil 生成的 HTML 报表
+
+# 链接器/调试文件
+*.lnp           # IAR 链接文件
+*.dbgdt         # IAR 调试器文件
+*.dep           # 依赖文件 (IAR/Keil)
+*.cfg           # 某些工具生成的配置缓存
+*.jlink         # J-Link 日志/设置
+JLinkLog.txt
+*.scvd          # Segger 调试文件
+
+# 库文件
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+
+# 编译过程缓存和数据库
+*.cache
+.ninja_deps
+.ninja_log
+compile_commands.json
+*.idb
+*.pdb
+*.ilk
+*.exp
+*.sdf
+*.opensdf
+*.suo
+*.user
+*.ncb
+*.browse
+*.tlog
+
+# 常用编译输出目录
+build/
+output/
+Debug/
+Release/
+obj/
+.dep/
+out/
+tmp/
+*.tmp
+
+# ========================
+# IDE 和编辑器项目目录/文件
+# ========================
+
+# Keil uVision
+*.uvguix.*
+*.uvoptx
+*.uvprojx
+*.uvproj
+*.uv2
+*.opt
+*.plg
+*.Tra
+*.SRC           # 生成的外设驱动备份
+RTE/            # Keil Run-Time Environment
+Listings/
+Objects/
+
+# IAR Embedded Workbench
+*.eww
+*.ewp
+*.ewd
+*.ewt
+settings/
+Debug/          # IAR 通用输出
+Release/
+
+# STM32CubeIDE / Eclipse
+.metadata/
+.cproject
+.project
+.settings/
+Debug/
+Release/
+*.launch
+mxproject
+*.ioc           # 有时 CubeMX 文件不该忽略，但生成的项目文件要谨慎
+
+# VSCode (嵌入式开发常用)
+.vscode/
+*.code-workspace
+
+# CMake 生成文件
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+CTestTestfile.cmake
+
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# 其他常见忽略
+.DS_Store
+Thumbs.db
+*~
+
+# ========================
+# /docs 目录：只保留 *.pdf 与 *.md
+# ========================
+/docs/**
+!/docs/**/
+!/docs/**/*.pdf
+!/docs/**/*.md
