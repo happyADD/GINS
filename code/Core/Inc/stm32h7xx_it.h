@@ -55,6 +55,7 @@ void DebugMon_Handler(void);
 void SysTick_Handler(void);
 void RCC_IRQHandler(void);
 void USART1_IRQHandler(void);
+void UART5_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 
 /* USER CODE END EFP */
