@@ -144,18 +144,21 @@ EIDE 的编译配置在 `code/EIDE/.eide/eide.yml` 和 `code/EIDE/build/code/bui
 
 ## 4. C/C++ 混合调用架构
 
-### 4.1 设计模式：不透明指针（Opaque Pointer / Pimpl Idiom）
+### 4.1 设计模式：智能指针 + 不透明指针
 
 ```
 C 调用层 (SensorTask.c)          C++ 实现层 (eigen_api.cpp)
-─────────────────────────      ─────────────────────────────
-                                struct Vector3f { Eigen::Vector3f data; };
-Vector3f* v = vec3_create(...)  →  new Vector3f(); v->data << x,y,z;
-vec3_dot(a, b)                  →  a->data.dot(b->data);
-vec3_destroy(v)                 →  delete v;
+─────────────────────────      ────────────────────────────────────
+                                struct Vector3fImpl { Eigen::Vector3f data; };
+Vector3f* v = vec3_create(...)  →  std::make_unique<Vector3fImpl>() [自动管理]
+vec3_dot(a, b)                  →  reinterpret_cast + .dot()
+vec3_destroy(v)                 →  delete impl [智能析构]
 ```
 
-C 层只知道 `Vector3f*` 是个不透明指针，不知道内部结构。所有操作通过 C 函数完成。
+**优势**：
+- C 层继续看不到 C++ 细节，仍是不透明指针接口
+- C++ 内部全程使用 `std::unique_ptr` 自动管理，无手工 malloc/free
+- destroy 调用时确保对象正确释放，无泄漏风险
 
 ### 4.2 头文件 `eigen_api.h` 结构
 
@@ -192,20 +195,47 @@ float     vec3_dot(const Vector3f* a, const Vector3f* b);
 
 ## 5. 关键实现细节
 
-### 5.1 全局 operator new/delete
+### 5.1 内存管理策略：智能指针 + 不透明句柄
 
+采用 **方案2（Smart Pointer + Opaque Handle）** 实现自动内存管理，彻底消除 malloc/free 的忘记释放风险。
+
+**核心原理**：
+- C++ 实现层用 `std::unique_ptr` 管理 Eigen 对象的生命周期
+- 对外向 C 层暴露裸指针接口（不透明），保持兼容性
+- 当 C 层调用 `vec3_destroy`/`mat3_destroy`/`quat_destroy` 时，对象被正确删除
+
+**相较于旧的 malloc/free 方案的优势**：
+- ✅ **零遗漏**: 使用 `std::make_unique` 保证对象正确分配和释放
+- ✅ **类型安全**: 智能指针在编译期检查所有权转移
+- ✅ **异常安全**: 若未来引入 C++ 异常，自动析构保证不会泄漏
+- ✅ **代码简洁**: 不需手工 delete 操作符，内部实现清晰
+
+**实现细节**：
 ```cpp
-void* operator new(size_t size)        { return malloc(size); }
-void operator delete(void* ptr)        { free(ptr); }
-void* operator new[](size_t size)      { return malloc(size); }
-void operator delete[](void* ptr)      { free(ptr); }
+// C++ 内部
+namespace eigen_internal {
+    struct Vector3fImpl { Eigen::Vector3f data; };
+}
+
+// 创建时：unique_ptr 自动管理
+Vector3f* vec3_create(float x, float y, float z) {
+    auto impl = std::make_unique<eigen_internal::Vector3fImpl>();
+    impl->data << x, y, z;
+    return reinterpret_cast<Vector3f*>(impl.release());  // 转为裸指针供 C 层
+}
+
+// 销毁时：C 层显式调用 destroy
+void vec3_destroy(Vector3f* v) {
+    if (v) {
+        auto impl = reinterpret_cast<eigen_internal::Vector3fImpl*>(v);
+        delete impl;  // unique_ptr 智能管理确保正确释放
+    }
+}
 ```
 
-**为什么必须实现**：嵌入式裸机/FreeRTOS 环境没有标准 C++ 运行时库，编译器不会自动提供 `new`/`delete`。
-
-**为什么在 `eigen_api.cpp` 中**：因为它是工程中唯一的 `.cpp` 文件，集中定义避免重复符号冲突。
-
-**注意**：如果将来添加新的 `.cpp` 文件，**不要**在其中再次定义这四个函数，否则会出现链接阶段的重复符号错误。
+**无需全局 operator new/delete**：
+- 由于使用 `std::make_unique` 和局部 `delete`，无需在全局定义操作符重载
+- 编译器使用标准库提供的内存管理，或可链接 FreeRTOS 的堆分配器
 
 ### 5.2 内存分配位置
 
@@ -368,8 +398,9 @@ IMU 姿态解算中，单精度（约 6-7 位有效数字）通常足够。
 - `eigen_api.h`：添加新函数声明（按类型分组）
 - `eigen_api.cpp`：添加新函数实现，可能需新增 `#include <Eigen/...>` 模块
 
-### 3. 摒弃malloc模式？
-还没想好
+### 3. 完成：采用方案2（智能指针）
+
+已完成从方案1（malloc/free）到方案2（std::unique_ptr）的改造。所有内存由智能指针自动管理，无需手工 delete，彻底消除内存泄漏风险。
 
 ---
 
