@@ -1,5 +1,6 @@
 --cpu Cortex-M7.fp.dp
 "code\startup_stm32h743xx.o"
+"code\armlib_lock_glue.o"
 "code\main.o"
 "code\gpio.o"
 "code\freertos.o"
@@ -38,6 +39,7 @@
 "code\heap_4.o"
 "code\port.o"
 "code\sensortask.o"
+"code\eigen_api.o"
 --strict --scatter "code\code.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers

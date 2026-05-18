@@ -1,4 +1,5 @@
 #include "SensorTask.h"
+#include "eigen_api.h"
 // 串口接收配置
 #define IMU_BUFFER_MAX 266
 uint8_t imuUartRxBuffer[1];
@@ -18,7 +19,7 @@ struct __FILE
 {
     int handle;
 };
-FILE __stdout;
+extern FILE __stdout;
 void _sys_exit(int x)
 {
     x = x;
