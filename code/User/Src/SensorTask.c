@@ -40,6 +40,21 @@ void ErrorLog(int num)
         printf("ERROR%d\r\n", num);
     }
 }
+
+static void CopyGpsField(char *dst, size_t dstSize, const char *src, size_t srcLen)
+{
+    size_t copyLen = srcLen;
+
+    if (dstSize == 0)
+        return;
+
+    if (copyLen >= dstSize)
+        copyLen = dstSize - 1;
+
+    memcpy(dst, src, copyLen);
+    dst[copyLen] = '\0';
+}
+
 void ParseGpsBuffer(void)
 {
     char *subString;
@@ -59,26 +74,27 @@ void ParseGpsBuffer(void)
             subString++;
             if ((subStringNext = strstr(subString, ",")) != NULL)
             {
-                char usefullBuffer[2];
+                size_t fieldLen = (size_t)(subStringNext - subString);
+
                 switch (i)
                 {
                 case 1:
-                    memcpy(Save_Data.UTCTime, subString, subStringNext - subString);
+                    CopyGpsField(Save_Data.UTCTime, UTCTime_Length, subString, fieldLen);
                     break;
                 case 2:
-                    memcpy(usefullBuffer, subString, subStringNext - subString);
+                    Save_Data.isUsefull = (subString[0] == 'A');
                     break;
                 case 3:
-                    memcpy(Save_Data.latitude, subString, subStringNext - subString);
+                    CopyGpsField(Save_Data.latitude, latitude_Length, subString, fieldLen);
                     break;
                 case 4:
-                    memcpy(Save_Data.N_S, subString, subStringNext - subString);
+                    CopyGpsField(Save_Data.N_S, N_S_Length, subString, fieldLen);
                     break;
                 case 5:
-                    memcpy(Save_Data.longitude, subString, subStringNext - subString);
+                    CopyGpsField(Save_Data.longitude, longitude_Length, subString, fieldLen);
                     break;
                 case 6:
-                    memcpy(Save_Data.E_W, subString, subStringNext - subString);
+                    CopyGpsField(Save_Data.E_W, E_W_Length, subString, fieldLen);
                     break;
 
                 default:
@@ -86,10 +102,6 @@ void ParseGpsBuffer(void)
                 }
                 subString = subStringNext;
                 Save_Data.isParseData = true;
-                if (usefullBuffer[0] == 'A')
-                    Save_Data.isUsefull = true;
-                else if (usefullBuffer[0] == 'V')
-                    Save_Data.isUsefull = false;
             }
             else
             {
@@ -225,21 +237,37 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
         Res = Uart5_Receive_buf[0];
         // printf("%c",Res);
         if (Res == '$')
+        {
             point1 = 0;
+            memset(USART_RX_BUF, 0, USART_REC_LEN);
+        }
 
-        USART_RX_BUF[point1++] = Res;
-        if (USART_RX_BUF[0] == '$' && USART_RX_BUF[3] == 'G' && USART_RX_BUF[4] == 'G' && USART_RX_BUF[5] == 'A')
+        if (point1 < (USART_REC_LEN - 1))
+        {
+            USART_RX_BUF[point1++] = Res;
+        }
+        else
+        {
+            point1 = 0;
+            memset(USART_RX_BUF, 0, USART_REC_LEN);
+        }
+
+        if (point1 >= 6 && USART_RX_BUF[0] == '$' && USART_RX_BUF[3] == 'G' && USART_RX_BUF[4] == 'G' && USART_RX_BUF[5] == 'A')
         {
             if (Res == '\n')
             {
+                uint16_t copyLen = point1;
+
+                if (copyLen >= GPS_Buffer_Length)
+                    copyLen = GPS_Buffer_Length - 1;
+
                 memset(Save_Data.GPS_Buffer, 0, GPS_Buffer_Length);
-                memcpy(Save_Data.GPS_Buffer, USART_RX_BUF, point1);
+                memcpy(Save_Data.GPS_Buffer, USART_RX_BUF, copyLen);
+                Save_Data.GPS_Buffer[copyLen] = '\0';
                 Save_Data.isGetData = true;
                 point1 = 0;
                 memset(USART_RX_BUF, 0, USART_REC_LEN);
             }
-            if (point1 >= USART_REC_LEN)
-                point1 = USART_REC_LEN;
         }
         HAL_UART_Receive_IT(&huart5, Uart5_Receive_buf, sizeof(Uart5_Receive_buf));
     }
