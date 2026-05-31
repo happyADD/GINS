@@ -83,6 +83,8 @@ tmp/
 RTE/            # Keil Run-Time Environment
 Listings/
 Objects/
+MDK-ARM/code/
+MDK-ARM/RTE/
 
 # IAR Embedded Workbench
 *.eww
