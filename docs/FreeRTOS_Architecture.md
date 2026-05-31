@@ -1,164 +1,128 @@
-# FreeRTOS 架构方案（GNSS-IMU）
+# FreeRTOS 架构与工程对齐说明（GNSS-IMU）
 
-## 1. 目标与约束
+此文档以当前仓库代码为基准，描述实际运行时行为、限制、推荐实践与可执行迁移步骤。仅修改文档，代码保持不变。
 
-目标：在 STM32H743 + FreeRTOS 上同时满足以下能力。
-- 数据接收处理：IMU（USART1）与 GNSS（UART5）稳定接收、无丢帧、低抖动。
-- 位置解算：高频惯导传播 + 中低频 GNSS 融合。
-- 高级导航算法调用：在不破坏实时性的前提下运行路径规划/约束优化/异常检测等高算力模块。
-- 芯片负载可控：在最坏情况下仍保留实时裕量。
+目录要点：
+- 现状与目标架构对照
+- 任务与执行模型（实际与推荐）
+- 同步/队列/内存建议与示例
+- 工程约定与命名一致性
+- 构建与工具链注意事项
+- 可执行迁移 TODO 列表
 
-已知工程现状（来自代码阅读）：
-- 当前核心业务集中在单任务 SensorTask，接收、解析、处理耦合在一起。
-- 串口接收为中断逐字节模式，任务层轮询标志位。
-- 内核堆较小（FreeRTOS heap_4，15 KB），任务扩展空间受限。
+---
 
-## 2. 总体分层
+## 1. 当前现状（精确到代码）
 
-建议按“中断采集 -> 协议解析 -> 状态估计 -> 高级导航 -> 输出/监控”分层，避免单任务大循环。
+- 任务入口：`SensorTask`（在 [code/Core/Src/freertos.c](../code/Core/Src/freertos.c) 被创建）。
+- 接收：IMU（USART1）与 GNSS（UART5）均使用 HAL 的逐字节中断接收（`HAL_UART_Receive_IT`），中断回调 `HAL_UART_RxCpltCallback()` 在 `SensorTask.c` 中对字节进行拼包与帧检测。
+- 解析：`SensorTask.c` 内包含 `ParseImuBuffer()` 与 `ParseGpsBuffer()`，解析在任务上下文完成（非 ISR 内进行浮点计算或字符串解析）。
+- 消息传递：IMU 解析结果通过队列发送（代码中使用 `xQueueSend(imuDataQueueHandle, &newImuMsg, 0)`），发送后立即对 `newImuMsg` 执行 `memset(...,0)` 清零以避免残留。
+- 数据结构：
+  - 原始 GNSS 缓冲：`GnssFix_t`（在代码中包含 NMEA 字符串缓冲区），
+  - 解析后 GNSS 值：`GnssData_t`（时间戳、浮点经纬度等），
+  - IMU 结构：`ImuMsg_t`。
+- 时间戳：使用 `osKernelGetTickCount()` 记录（工程 `FreeRTOSConfig.h` 中 `configTICK_RATE_HZ` 为 1000，即 1 tick = 1 ms）。
 
-```mermaid
-flowchart LR
-    A[USART1 IRQ IMU Rx] --> B[IMU Rx StreamBuffer]
-    C[UART5 IRQ GNSS Rx] --> D[GNSS Rx StreamBuffer]
+## 2. 与目标架构的差异（代码/文档对照）
 
-    B --> E[Parser Task]
-    D --> E
+- 文档目标：建议采用“ISR -> StreamBuffer -> ParserTask -> Queue -> FusionTask”分层结构以提高实时性与可维护性。
+- 当前实现：仍为“ISR 中拼包 + 单任务轮询解析”的工作方式（见 `SensorTask.c`）。
+- 风险点：全局标志 `isReceiveCplt` 被中断与任务共享且未声明为 `volatile`，存在竞态/内存可见性风险。文档中已标注并给出替代方案。
 
-    E --> F[IMU Sample Queue]
-    E --> G[GNSS Fix Queue]
+## 3. 推荐（不改代码时的文档化建议）
 
-    F --> H[Fusion Task 100~400Hz]
-    G --> H
+下面给出与当前代码直接对应的“推荐做法”（便于后续迁移）：
 
-    H --> I[Nav Service Task 10~20Hz]
-    H --> J[Control/Output Task]
+- 同步原语：用 `xTaskNotifyFromISR()` 或 `xQueueSendFromISR()` 替代全局标志轮询（更稳健、ISR->Task 延迟更短）。
 
-    H --> K[Health Monitor Task]
-    E --> K
+- 队列创建（必须）：在 `MX_FREERTOS_Init()` 或 `main()` 中显式创建队列并记录在文档中，例如：
+
+- 在 ISR 中直接入队（可选）：如果消息大小与内存允许，可在 `HAL_UART_RxCpltCallback` 用 `xQueueSendFromISR()` 直接把解析后的样本或原始帧放入队列，避免任务轮询等待。示例：
+
+```c
+BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+ImuMsg_t sample = ...; // 从拼包缓冲中拷贝或构造
+if (xQueueSendFromISR(imuDataQueueHandle, &sample, &xHigherPriorityTaskWoken) != pdPASS) {
+    /* 丢弃或统计溢出 */
+}
+portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 ```
 
-## 3. 任务划分与优先级
+- 清零策略：当前代码在 `xQueueSend` 后用 `memset(&newImuMsg,0,...)`，建议在文档中指出这是“清理临时结构”的做法，但在入队失败时应保留原数据用于诊断，或改为在解析开始时初始化结构：
 
-优先级使用“数字越大优先级越高”的工程约定（与 osPriority 映射时按实际工程统一）。
+```c
+memset(&newImuMsg, 0, sizeof(newImuMsg));
+/* 解析填充 newImuMsg */
+if (xQueueSend(imuDataQueueHandle, &newImuMsg, 0) == pdPASS) {
+    /* 发送成功后不必立即清零，或只清有效位 */
+}
+```
 
-| 任务 | 典型周期/触发 | 建议优先级 | 主要职责 | 设计要点 |
-|---|---|---:|---|---|
-| ISR（USART1/UART5） | 字节到达中断 | 中断层 | 仅搬运字节到缓冲并通知任务 | ISR 内不做解析与浮点计算 |
-| ParserTask | 事件触发（通知/StreamBuffer） | 6 | 协议拆包、校验、时间戳、入队 | 状态机解析，支持坏帧快速丢弃 |
-| FusionTask | 严格周期（100~400Hz，vTaskDelayUntil） | 7（最高任务） | 惯导传播、GNSS更新、输出姿态/速度/位置 | 固定执行预算，禁止阻塞调用 |
-| NavServiceTask | 10~20Hz | 4 | 高级导航算法调用（路径、约束、鲁棒估计） | 超时保护，必要时分片执行 |
-| OutputTask | 20~50Hz | 3 | 对外通信、日志、调试输出 | 严禁阻塞高优先级链路 |
-| HealthTask | 1~2Hz | 2 | CPU统计、栈水位、队列积压、降级策略 | 汇总系统健康并触发告警 |
-| Idle/后台 | 空闲 | 1 | 低优先级维护 | 可挂接低频自检 |
+## 4. 任务优先级与栈建议（映射到 CMSIS 名称）
 
-说明：
-- FusionTask 优先级要高于 ParserTask 还是相反，取决于 IMU 频率和解析负担。推荐先让 FusionTask 最高，Parser 次高；当解析延迟成为瓶颈时再调整。
-- 串口中断优先级保持可调用 FreeRTOS FromISR API 的范围内（当前工程设置方向正确）。
+注：FreeRTOS 配置 `configMAX_PRIORITIES = 56`，但为可读性使用 CMSIS 名称：
 
-## 4. 实时链路设计（关键）
+- FusionTask（融合核心）：`osPriorityRealtime` / 最高优先级（周期 100~400 Hz），栈 2KB~4KB 起步。
+- ParserTask（解析）：`osPriorityAboveNormal`，栈 1KB~2KB。
+- NavServiceTask（高级算法）：`osPriorityNormal`，栈 2KB~4KB，执行时间预算严格控制（1~5 ms）。
+- OutputTask（输出/日志）：`osPriorityBelowNormal`，栈 1KB。
+- HealthTask（监控）：`osPriorityLow`，栈 1KB。
 
-### 4.1 IMU 链路（高频）
-- 接收：ISR 只做字节写入 StreamBuffer + xTaskNotifyFromISR。
-- 解析：ParserTask 用状态机重组 0x5953 帧，完成 CK 校验。
-- 产出：生成定长 ImuSample（建议使用 float 内部表示）写入无锁环形队列或 xQueue。
+这些是起始建议，实际值请通过 `uxTaskGetStackHighWaterMark()` 与运行时测量依据负载调整。
 
-### 4.2 GNSS 链路（低频）
-- 接收：同样走 StreamBuffer，不在 ISR 内做字符串操作。
-- 解析：ParserTask 检测 NMEA 行尾后再做字段提取。
-- 产出：GNSSFix（时间、经纬高、状态）入队。
+## 5. 队列与缓冲尺寸建议
 
-### 4.3 融合链路
-- FusionTask 以固定周期运行：
-  1) 读取最新 IMU 样本做传播；
-  2) 若有新 GNSSFix，则做量测更新；
-  3) 产出 NavState 到共享只读快照（双缓冲/版本号）。
+- IMU 队列：元素 `sizeof(ImuMsg_t)`，长度 `16`（覆盖 20~50 ms 峰值突发），如需更大留 32。
+- GNSS 队列：元素 `sizeof(GnssData_t)`，长度 `4`。
+- StreamBuffer（若改用）：长度至少为最大帧长的两倍，便于 ISR 写入与任务解析。
 
-### 4.4 高级算法调用
-- NavServiceTask 只读取 NavState 快照，不直接抢占融合内部数据结构。
-- 对单次算法执行设置时间预算（如 1~3 ms）；超预算触发分片或降级。
+## 6. 内存/堆与对齐
 
-## 5. 负载预算与调度准则
+- 当前 `FreeRTOSConfig.h` 中 `configTOTAL_HEAP_SIZE = 15360` 字节（heap_4）。该堆对于增加较多队列和动态分配可能偏小，建议在迁移后评估并调整到 32KB 或 64KB（视 map 文件测得的 RAM 使用留白）。
+- Eigen 和大矩阵：若要把大矩阵放到 DTCM，请确保链接脚本有对应段（`.dtcmram`），并避免把非静态类成员直接使用 `__attribute__((section()))`（应把对象或静态成员放到 DTCM）。
 
-采用 RMS/固定优先级下的利用率核算：
+## 7. 时间戳与精度
 
-$$
-U = \sum_{i=1}^{n} \frac{C_i}{T_i}
-$$
+- 当前 `osKernelGetTickCount()` 返回以 `configTICK_RATE_HZ`（1000）为单位的 ticks，适用于毫秒級时间戳。长期运行需注意 32-bit tick 回绕（约 49.7 天）。
+- 若需更高分辨率（微秒級），可结合 `osKernelGetSysTimerCount()` 与其频率 `osKernelGetSysTimerFreq()` 计算精确时间。
 
-其中：
-- $C_i$：任务最坏执行时间（WCET）
-- $T_i$：任务周期
+## 8. 构建/工具链注意
 
-建议阈值：
-- 实时核心链路（Parser + Fusion）占用不超过 45%。
-- 全系统平均占用控制在 60% 以下。
-- 峰值（含突发 GNSS/日志）不超过 75%，保留 25% 抖动与异常裕量。
+- 编译时在 `FusionTask.cpp` 包含 Eigen 会产生警告：
+  - `GenericPacketMathFunctions.h: use of infinity is undefined behavior due to the currently enabled floating-point options [-Wnan-infinity-disabled]`。
+- 建议处理策略（文档化后由构建负责）：
+  1. 修改编译器浮点语义以保留 IEEE NaN/Inf 支持；或
+  2. 局部在构建选项中为 Eigen 抑制该警告，例如对 C++ 编译器添加 `-Wno-nan-infinity-disabled`（仅对包含 Eigen 的编译单元）。
 
-一个可用的起始预算示例：
-- ParserTask：0.25 ms @ 1 kHz 等效触发 -> 25%
-- FusionTask：0.60 ms @ 400 Hz -> 24%
-- NavServiceTask：1.00 ms @ 20 Hz -> 2%
-- OutputTask：0.50 ms @ 20 Hz -> 1%
-- HealthTask：0.50 ms @ 1 Hz -> 可忽略
-- 总计约 52%
+示例（EIDE `builder.params` 中 `options.c/cpp-compiler` 的 `warnings` 字段或额外 `misc` 参数）應由维护者在构建脚本处修改，文档在此提醒并给出建议，不直接改源码。
 
-若超预算，优先级处置顺序：
-1. 降低日志频率与字符串格式化；
-2. 将内部 double 改为 float（只在外部接口保留 double）；
-3. 降低高级算法调用频率；
-4. 将 IMU 解析/接收升级为 DMA + 环形缓冲。
+## 9. 命名与类型一致性建议（文档化）
 
-## 6. 内存与数据结构建议
+- 建议将 `GnssFix_t`（当前含原始 NMEA 字符缓冲）重命名为 `GnssRaw_t` 或在类型定义处加注释说明以免混淆“Fix = 解析后位置”。
+- 统一字符串/字节数组签名：`CopyGpsField()` 等函数应使用 `char *` 或 `uint8_t *` 保持一致，避免编译器关于指针符号的警告。
 
-- 任务栈：给 FusionTask 和 NavServiceTask 独立较大栈（先按 2~4 KB 起步，按高水位回收）。
-- 队列长度：
-  - IMU 样本队列至少覆盖 20~50 ms 峰值突发；
-  - GNSS 队列 2~4 条足够。
-- 堆：当前 15 KB 偏紧，若增多任务/队列建议提升到 32~64 KB（结合 map 文件实测）。
-- 共享状态：使用双缓冲 + 版本号，避免长临界区。
+## 10. HealthTask 最小示例（供文档参考）
 
-## 7. 同步机制选型
+```c
+void HealthTask(void *arg) {
+  for(;;) {
+    UBaseType_t stack = uxTaskGetStackHighWaterMark(NULL);
+    UBaseType_t qlen = uxQueueMessagesWaiting(imuDataQueueHandle);
+    /* 收集并记录或通过 EventGroup 报告 */
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+}
+```
 
-- ISR -> ParserTask：Direct To Task Notification（最快）。
-- 字节流缓存：StreamBuffer（适合串口字节流）。
-- 结构化消息：Queue（固定结构体）。
-- 多标志组合：EventGroup（例如 GNSS可用、IMU超时、融合降级）。
-- 避免在高优先级路径使用互斥锁；必要时用短临界区与单写多读快照替代。
+## 11. 可执行迁移 TODO（优先级排序）
 
-## 8. 可靠性与降级策略
+1. 在文档中明确并在 `MX_FREERTOS_Init()` 创建并初始化 `imuDataQueueHandle`（尺寸与元素类型）。
+2. 将 `isReceiveCplt` 标注为 `volatile`（短期修复）并在后续版本中用 `xTaskNotifyFromISR()` 替换轮询机制。
+3. 把 `ParseImuBuffer()` 的触发改成由通知（`xTaskNotifyFromISR`）或入队（`xQueueSendFromISR`）驱动，以减少轮询延迟。
+4. 在 HealthTask 中加入运行时测量并记录任务高水位与队列深度，持续 24-48 小时以得到真实 WCET 数据。
+5. 评估 `configTOTAL_HEAP_SIZE` 并根据队列/动态分配要求调整。
 
-- 数据新鲜度门限：
-  - IMU 超时 > 2~5 个周期，触发惯导退化模式；
-  - GNSS 超时则仅惯导传播并提高漂移告警等级。
-- 异常处理：
-  - 解析错误计数分桶（帧头错、长度错、校验错）；
-  - 队列积压超阈值时丢弃最旧低价值数据，保证新鲜数据优先。
-- 看门狗喂狗点放在 HealthTask，由各关键任务上报心跳。
+---
 
-## 9. 建议的落地迁移步骤
-
-1. 第一步：拆分任务
-- 从单一 SensorTask 拆出 ParserTask、FusionTask、OutputTask 三个任务。
-- 先保持原算法逻辑不变，仅改变调度结构。
-
-2. 第二步：替换通信路径
-- ISR 改为 StreamBuffer + 通知。
-- 去掉任务内轮询标志位 + vTaskDelay(1) 的被动等待模式。
-
-3. 第三步：建立实时预算
-- 在 HealthTask 中统计每任务执行时间、队列深度、栈高水位。
-- 以 1 小时连续运行数据校准周期和优先级。
-
-4. 第四步：接入高级导航模块
-- 放入 NavServiceTask，设置调用频率和单次时间预算。
-- 做超时切片与降级分支，确保不影响 FusionTask 周期。
-
-## 10. 与当前工程对应关系
-
-- 当前任务入口：见 [code/Core/Src/freertos.c](../code/Core/Src/freertos.c)
-- 当前业务集中点：见 [code/User/Src/SensorTask.c](../code/User/Src/SensorTask.c)
-- 串口与中断优先级：见 [code/Core/Src/usart.c](../code/Core/Src/usart.c)
-- FreeRTOS 配置：见 [code/Core/Inc/FreeRTOSConfig.h](../code/Core/Inc/FreeRTOSConfig.h)
-
-以上方案优先保证“数据接收与融合链路”的硬实时，再在剩余预算中承载高级导航算法，适合你当前项目从单任务版本演进到工程化版本。
+本文件旨在让后续的重构工作有清晰的目标和可执行步骤。需要我把第 1、2 步的示例代码片段写入一个独立的 `docs/migration_examples.md` 文件吗？
