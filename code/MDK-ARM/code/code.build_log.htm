@@ -22,16 +22,30 @@ Dialog DLL:      TCM.DLL V1.56.6.0
  
 <h2>Project:</h2>
 F:\DeskTop\Project GNSS-IMU\GINS\code\MDK-ARM\code.uvprojx
-Project File Date:  05/18/2026
+Project File Date:  05/31/2026
 
 <h2>Output:</h2>
 *** Using Compiler 'V6.23', folder: 'F:\Software\Keil\Core\ARM\ARMCLANG\Bin'
 Build target 'code'
+compiling freertos.c...
+assembling startup_stm32h743xx.s...
 compiling SensorTask.c...
+../User/Src/FusionTask.cpp(1): warning: In file included from...
+../User/Inc\FusionTask.hpp(20): warning: In file included from...
+../Math\Eigen/Dense(1): warning: In file included from...
+../Math\Eigen\Core(302): warning: In file included from...
+../Math\Eigen\src/Core/arch/Default/GenericPacketMathFunctions.h(1416): warning: use of infinity is undefined behavior due to the currently enabled floating-point options [-Wnan-infinity-disabled]
+ 1416 |   const Packet inf = pset1<Packet>(std::numeric_limits<float>::infinity());
+      |                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../Math\Eigen\src/Core/arch/Default/GenericPacketMathFunctions.h(1449): warning: use of infinity is undefined behavior due to the currently enabled floating-point options [-Wnan-infinity-disabled]
+ 1449 |   const Packet inf = pset1<Packet>(std::numeric_limits<double>::infinity());
+      |                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2 warnings generated.
+compiling FusionTask.cpp...
 linking...
-Program Size: Code=33668 RO-data=852 RW-data=36 ZI-data=44972  
+Program Size: Code=41016 RO-data=1436 RW-data=36 ZI-data=160732  
 FromELF: creating hex file...
-"code\code.axf" - 0 Error(s), 0 Warning(s).
+"code\code.axf" - 0 Error(s), 2 Warning(s).
 
 <h2>Software Packages used:</h2>
 
@@ -54,7 +68,7 @@ Package Vendor: Keil
 
    * Component: ARM::CMSIS:CORE@6.1.0
       Include file:  CMSIS/Core/Include/tz_context.h
-Build Time Elapsed:  00:00:01
+Build Time Elapsed:  00:00:02
 </pre>
 </body>
 </html>

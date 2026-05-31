@@ -39,6 +39,7 @@
 "code\heap_4.o"
 "code\port.o"
 "code\sensortask.o"
+"code\fusiontask.o"
 "code\eigen_api.o"
 --strict --scatter "code\code.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols

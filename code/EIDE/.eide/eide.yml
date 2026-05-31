@@ -79,6 +79,7 @@ virtualFolder:
     - name: Task
       files:
         - path: ../User/Src/SensorTask.c
+        - path: ../User/Src/FusionTask.cpp
       folders: []
     - name: MathSupport
       files:

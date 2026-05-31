@@ -367,40 +367,14 @@ IMU 姿态解算中，单精度（约 6-7 位有效数字）通常足够。
 
 当前仅封装了 12 个基本函数（向量点积/叉积/归一化、四元数乘法/归一化、四元数→旋转矩阵、矩阵×向量），需扩展更多常用功能。
 
-**建议新增的函数**：
-
-| 分类 | 函数 | 说明 |
-|---|---|---|
-| **向量** | `vec3_add(a, b)` | 向量加法 |
-| | `vec3_sub(a, b)` | 向量减法 |
-| | `vec3_scale(v, s)` | 标量乘法 |
-| | `vec3_norm(v)` | 返回向量模长 |
-| | `vec3_get_ptr(v, data[3])` | 直接写入 float 数组，减少调用次数 |
-| **矩阵** | `mat3_transpose(m)` | 矩阵转置 |
-| | `mat3_inverse(m)` | 矩阵求逆 |
-| | `mat3_mul_mat3(a, b)` | 矩阵×矩阵 |
-| | `mat3_add(a, b)` | 矩阵加法 |
-| | `mat3_determinant(m)` | 行列式 |
-| | `mat3_set_identity(m)` | 原地设为单位阵（不分配新对象） |
-| **四元数** | `quat_conjugate(q)` | 共轭四元数 |
-| | `quat_inverse(q)` | 四元数求逆 |
-| | `quat_from_axis_angle(ax, ay, az, angle)` | 从轴角构造四元数 |
-| | `quat_from_euler(roll, pitch, yaw)` | 从欧拉角构造四元数 |
-| | `quat_to_euler(q, &roll, &pitch, &yaw)` | 四元数→欧拉角 |
-| | `quat_rotate_vec(q, v)` | 用四元数直接旋转向量（跳过矩阵转换） |
-| | `quat_slerp(q1, q2, t)` | 球面线性插值 |
-| **新增模块** | 引入 `<Eigen/SVD>` | 奇异值分解（用于 Wahba 问题 / QUEST 姿态解算） |
-| | 引入 `<Eigen/Eigenvalues>` | 特征值分解（用于 IMU 标定） |
-| | 引入 `<Eigen/QR>` | QR 分解（用于最小二乘） |
-
 **涉及文件**：
 
 - `eigen_api.h`：添加新函数声明（按类型分组）
 - `eigen_api.cpp`：添加新函数实现，可能需新增 `#include <Eigen/...>` 模块
 
-### 3. 完成：采用方案2（智能指针）
+### 3. 已完成：采用方案2（智能指针）
 
-已完成从方案1（malloc/free）到方案2（std::unique_ptr）的改造。所有内存由智能指针自动管理，无需手工 delete，彻底消除内存泄漏风险。
+已完成从方案（malloc/free）到方案（std::unique_ptr）的改造。所有内存由智能指针自动管理，无需手工 delete，彻底消除内存泄漏风险。
 
 ---
 

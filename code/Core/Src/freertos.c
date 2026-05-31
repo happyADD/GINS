@@ -54,6 +54,23 @@ const osThreadAttr_t Sensor_attributes = {
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
+/* Definitions for FusionTask */
+osThreadId_t FusionTaskHandle;
+const osThreadAttr_t FusionTask_attributes = {
+  .name = "FusionTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityRealtime,
+};
+/* Definitions for imuDataQueue */
+osMessageQueueId_t imuDataQueueHandle;
+const osMessageQueueAttr_t imuDataQueue_attributes = {
+  .name = "imuDataQueue"
+};
+/* Definitions for GNSSDataQueue */
+osMessageQueueId_t GNSSDataQueueHandle;
+const osMessageQueueAttr_t GNSSDataQueue_attributes = {
+  .name = "GNSSDataQueue"
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -61,6 +78,7 @@ const osThreadAttr_t Sensor_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void SensorTask(void *argument);
+void StartFusionTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -86,6 +104,13 @@ void MX_FREERTOS_Init(void) {
   /* start timers, add new ones, ... */
   /* USER CODE END RTOS_TIMERS */
 
+  /* Create the queue(s) */
+  /* creation of imuDataQueue */
+  imuDataQueueHandle = osMessageQueueNew (16, 80, &imuDataQueue_attributes);
+
+  /* creation of GNSSDataQueue */
+  GNSSDataQueueHandle = osMessageQueueNew (16, 24, &GNSSDataQueue_attributes);
+
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
   /* USER CODE END RTOS_QUEUES */
@@ -93,6 +118,9 @@ void MX_FREERTOS_Init(void) {
   /* Create the thread(s) */
   /* creation of Sensor */
   SensorHandle = osThreadNew(SensorTask, NULL, &Sensor_attributes);
+
+  /* creation of FusionTask */
+  FusionTaskHandle = osThreadNew(StartFusionTask, NULL, &FusionTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -120,6 +148,24 @@ __weak void SensorTask(void *argument)
     osDelay(1);
   }
   /* USER CODE END SensorTask */
+}
+
+/* USER CODE BEGIN Header_StartFusionTask */
+/**
+* @brief Function implementing the FusionTask thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartFusionTask */
+__weak void StartFusionTask(void *argument)
+{
+  /* USER CODE BEGIN StartFusionTask */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END StartFusionTask */
 }
 
 /* Private application code --------------------------------------------------*/

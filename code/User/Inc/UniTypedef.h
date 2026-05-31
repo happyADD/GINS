@@ -1,0 +1,66 @@
+#ifndef __UNI_TYPEDEF_H__
+#define __UNI_TYPEDEF_H__
+
+
+typedef struct
+{
+    uint16_t temperature;
+    uint8_t isValid;
+}ImuMsgTemperature_t;
+typedef struct
+{
+    double accelX;
+    double accelY;
+    double accelZ;
+    uint8_t isValid;
+}ImuMsgAccel_t;
+typedef struct
+{
+    double gyroX;
+    double gyroY;
+    double gyroZ;
+    uint8_t isValid;
+}ImuMsgGyro_t;
+
+typedef struct
+{
+    uint32_t Timestamp;
+    uint16_t id;
+    uint8_t len;
+    ImuMsgTemperature_t temperature;
+    ImuMsgAccel_t accel;
+    ImuMsgGyro_t gyro;
+}ImuMsg_t;
+
+
+#define GPS_Buffer_Length 80
+#define UTCTime_Length 11
+#define latitude_Length 11
+#define N_S_Length 2
+#define longitude_Length 12
+#define E_W_Length 2 
+
+typedef struct 
+{
+	char GPS_Buffer[GPS_Buffer_Length];
+	volatile char isGetData;		
+	char isParseData;	
+    char UTCTime[UTCTime_Length];		
+	char latitude[latitude_Length];		
+	char N_S[N_S_Length];	
+	char longitude[longitude_Length];	
+	char E_W[E_W_Length];		
+	volatile char isUsefull;		
+} GnssFix_t;
+
+typedef struct 
+{	
+    uint32_t Timestamp;
+    float UTCTime;		
+	float latitude;		
+	char N_S;	
+	float longitude;	
+	char E_W;	
+} GnssData_t;
+
+#endif /* __UNI_TYPEDEF_H__ */
