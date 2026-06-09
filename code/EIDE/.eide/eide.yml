@@ -26,6 +26,8 @@ virtualFolder:
                 - path: ../Core/Src/usart.c
                 - path: ../Core/Src/stm32h7xx_it.c
                 - path: ../Core/Src/stm32h7xx_hal_msp.c
+                - path: ../Core/Src/spi.c
+                - path: ../Core/Src/dma.c
               folders: []
     - name: Drivers
       files: []
@@ -52,6 +54,8 @@ virtualFolder:
             - path: ../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim_ex.c
             - path: ../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart.c
             - path: ../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart_ex.c
+            - path: ../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi.c
+            - path: ../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi_ex.c
           folders: []
         - name: CMSIS
           files:
@@ -82,6 +86,7 @@ virtualFolder:
         - path: ../User/Src/FusionTask.cpp
         - path: ../User/Src/LcdTask.c
         - path: ../User/Src/LcdDriver.c
+        - path: ../User/Src/LcdFont.c
       folders: []
     - name: MathSupport
       files:

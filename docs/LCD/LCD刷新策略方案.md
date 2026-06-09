@@ -1,6 +1,23 @@
 # LCD 异步刷新策略方案
 
-> 目标：在 STM32H743 + FreeRTOS 平台上实现非阻塞、不影响导航解算实时性的 LCD SPI5 屏幕刷新。
+> 目标：在 STM32H743 + FreeRTOS 平台上实现非阻塞、不影响导航解算实时性的 LCD SPI5 屏幕刷新。  
+> **状态：已实现** (2026-06-09)
+
+---
+
+## 实现文件清单
+
+| 文件 | 作用 |
+|------|------|
+| `code/User/Inc/LcdDriver.h` | LCD 驱动头文件：物理参数、颜色、`LcdHandle_t`、`NavDisplayData_t`、FB 像素操作 API |
+| `code/User/Src/LcdDriver.c` | ST7789 驱动实现：初始化序列、CS/DC 原子操作、画点/填充/清屏/字符/图片/异步 DMA 刷新 + FB 文本渲染 |
+| `code/User/Src/LcdTask.c` | FreeRTOS 最低优先级屏显任务：帧缓冲分配、信号量等待、HUD 渲染、DMA 回调接管 |
+| `code/User/Inc/LcdFont.h` | ASCII 字库声明 (`ascii_1608[95][16]`, `ascii_2412[95][36]`) |
+| `code/User/Src/LcdFont.c` | ASCII 字库数据（95 个可打印字符的点阵位图） |
+| `code/Core/Inc/main.h` | CubeMX 定义 `LCD_DC_Pin`(PJ11), `LCD_CS_Pin`(PH5), `LCD_BL_Pin`(PH6) |
+| `code/Core/Src/gpio.c` | CubeMX 自动初始化 LCD 控制引脚为推挽输出 |
+| `code/Core/Src/spi.c` | CubeMX 自动配置 SPI5 (PK0/PJ10) TX Only + DMA |
+| `code/Core/Src/freertos.c` | 创建 `LcdSemHandleHandle` 信号量 + LCD 任务线程 (`osPriorityLow`) |
 
 ---
 
@@ -567,35 +584,42 @@ void RenderNavDisplay(uint8_t* frame_buffer, NavDisplayData_t* data) {
 
 ## 9. 文件清单与 CubeMX 兼容性（仅检查此部分是否完成，如果未完成，停止任务并告知）
 
-### 9.1 新建文件
+### 9.1 新建文件（均已实现）
 
 ```
-code/User/Inc/LcdDriver.h      # LCD 驱动头文件
-code/User/Src/LcdDriver.c      # LCD 驱动实现（初始化、画点、填充、异步刷新）
-code/User/Src/LcdTask.c        # 屏显 FreeRTOS 任务 + RenderNavDisplay
+code/User/Inc/LcdDriver.h      # LCD 驱动头文件 + NavDisplayData_t + FB 像素 API
+code/User/Src/LcdDriver.c      # ST7789 驱动实现 + FB 文本渲染函数
+code/User/Src/LcdTask.c        # 屏显 FreeRTOS 任务 + HUD RenderNavDisplay + HAL_SPI_TxCpltCallback
+code/User/Inc/LcdFont.h        # ASCII 字库声明
+code/User/Src/LcdFont.c        # ASCII 16x8/24x12 字库数据
 ```
 
-### 9.2 CubeMX 需额外配置的 GPIO（仅一次性）
+### 9.2 CubeMX 已配置的 GPIO
 
-在 `code.ioc` 中：
-1. 搜索并分配 CS/DC/RES/BL 引脚为 `GPIO_Output`
-2. 可设置 BL 为 Timer PWM 输出（本项目不调节背光）
-3. 重新生成代码 → CubeMX 自动生成 `MX_GPIO_Init()` 中的引脚初始化
+| 引脚 | 网络 | 功能 |
+|------|------|------|
+| PJ11 | `LCD_DC` | 数据/命令选择 |
+| PH5  | `LCD_CS` | 片选 |
+| PH6  | `LCD_BL` | 背光控制 |
+| —    | RESET | 未使用（依赖 ST7789 上电复位） |
 
-### 9.3 需修改的 CubeMX 生成文件（仅在 USER CODE 标记内）
+### 9.3 CubeMX 生成文件的修改（仅 USER CODE 标记内）
 
-| 文件 | 标记 | 修改内容 |
-|------|------|----------|
-| `Core/Src/freertos.c` | `USER CODE BEGIN Init` | 创建 LcdSemHandle + LcdTask |
-| `Core/Src/stm32h7xx_it.c` | `USER CODE BEGIN 4` | `HAL_SPI_TxCpltCallback` 转发给 `LCD_DMA_TxCpltCallback` |
-| `Core/Inc/FreeRTOSConfig.h` | 无需修改 | `configUSE_IDLE_HOOK` 保持 0（使用独立任务而非 Idle Hook） |
+| 文件 | 修改内容 |
+|------|----------|
+| `Core/Src/freertos.c` | 创建 `LcdSemHandleHandle` 信号量 + LCD 任务线程 |
+| 其他文件 | **无需修改**（`HAL_SPI_TxCpltCallback` 已在 `LcdTask.c` 中强定义，覆盖 `__weak` 默认） |
 
 ### 9.4 构建配置需添加
 
-在 `builder.params` 的 `sourceFiles` 中增加：
-- `code/User/Src/lcd_driver.c`
-- `code/User/Src/lcd_task.c`
-- `code/User/Src/lcd_fonts.c`（已有）
+在 EIDE 的 `builder.params` 中增加源文件和头文件路径：
+
+**源文件**：
+- `code/User/Src/LcdDriver.c`
+- `code/User/Src/LcdTask.c`
+- `code/User/Src/LcdFont.c`
+
+**头文件路径**（`incDirs` 已有 `../Math` 和 `../Math/Eigen`，确保 `code/User/Inc` 也在路径中）
 
 ---
 

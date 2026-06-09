@@ -111,7 +111,7 @@ void MX_FREERTOS_Init(void) {
 
   /* Create the semaphores(s) */
   /* creation of LcdSemHandle */
-  LcdSemHandleHandle = osSemaphoreNew(1, 1, &LcdSemHandle_attributes);
+  LcdSemHandleHandle = osSemaphoreNew(2, 1, &LcdSemHandle_attributes); /* 验证阶段初值=1，对接导航后改回 0 */
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */

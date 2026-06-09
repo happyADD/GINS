@@ -147,18 +147,6 @@ void StartFusionTask(void *argument)
         osDelayUntil(PreviousWakeTime + TimeIncrement);
         PreviousWakeTime += TimeIncrement;
         
-        // 1. 获取高频 IMU 数据
-        if (xQueueReceive(imuDataQueueHandle, &thisImu, 0) == pdTRUE) 
-        {
-            // 执行预测步骤推进系统状态
-            KF.Predict(thisImu);
-        }
-
-        // 2. 获取低频 GNSS 数据 (非阻塞)
-        if (xQueueReceive(GNSSDataQueueHandle, &thisGnss, 0) == pdTRUE) 
-        {
-            // 只有 GNSS 产生新数据时，才触发量测更新修正累积误差
-            KF.Update(thisGnss);
-        }
+        g_nav_display.imu_rate = 100;
     }
 }
