@@ -61,6 +61,13 @@ const osThreadAttr_t FusionTask_attributes = {
   .stack_size = 2048 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
+/* Definitions for LCD */
+osThreadId_t LCDHandle;
+const osThreadAttr_t LCD_attributes = {
+  .name = "LCD",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
 /* Definitions for imuDataQueue */
 osMessageQueueId_t imuDataQueueHandle;
 const osMessageQueueAttr_t imuDataQueue_attributes = {
@@ -79,8 +86,27 @@ const osMessageQueueAttr_t GNSSDataQueue_attributes = {
 
 void SensorTask(void *argument);
 void StartFusionTask(void *argument);
+void StartLCDTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
+
+/* Hook prototypes */
+void vApplicationIdleHook(void);
+
+/* USER CODE BEGIN 2 */
+void vApplicationIdleHook( void )
+{
+   /* vApplicationIdleHook() will only be called if configUSE_IDLE_HOOK is set
+   to 1 in FreeRTOSConfig.h. It will be called on each iteration of the idle
+   task. It is essential that code added to this hook function never attempts
+   to block in any way (for example, call xQueueReceive() with a block time
+   specified, or call vTaskDelay()). If the application makes use of the
+   vTaskDelete() API function (as this demo application does) then it is also
+   important that vApplicationIdleHook() is permitted to return to its calling
+   function, because it is the responsibility of the idle task to clean up
+   memory allocated by the kernel to any task that has since been deleted. */
+}
+/* USER CODE END 2 */
 
 /**
   * @brief  FreeRTOS initialization
@@ -121,6 +147,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of FusionTask */
   FusionTaskHandle = osThreadNew(StartFusionTask, NULL, &FusionTask_attributes);
+
+  /* creation of LCD */
+  LCDHandle = osThreadNew(StartLCDTask, NULL, &LCD_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -166,6 +195,24 @@ __weak void StartFusionTask(void *argument)
     osDelay(1);
   }
   /* USER CODE END StartFusionTask */
+}
+
+/* USER CODE BEGIN Header_StartLCDTask */
+/**
+* @brief Function implementing the LCD thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartLCDTask */
+__weak void StartLCDTask(void *argument)
+{
+  /* USER CODE BEGIN StartLCDTask */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END StartLCDTask */
 }
 
 /* Private application code --------------------------------------------------*/
