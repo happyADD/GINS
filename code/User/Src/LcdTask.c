@@ -2,7 +2,7 @@
 #include "task.h"
 #include "cmsis_os.h"
 #include "spi.h"
-
+#include "string.h""
 // ===== TEST: 静态演示数据 =====
 NavDisplayData_t g_nav_display = {
     .roll = 2.5f, .pitch = -1.2f, .yaw = 128.6f,

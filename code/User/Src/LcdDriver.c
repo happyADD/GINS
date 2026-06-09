@@ -9,10 +9,11 @@ static LcdHandle_t* g_lcd = NULL;
 
 // ============================================================================
 // 底层原子操作（CS 由 SPI 硬件 NSS 自动管理）
+// __DSB 确保 DC 写入在 NSS 拉低前已生效
 // ============================================================================
 
-static inline void DC_Cmd(void)  { HAL_GPIO_WritePin(g_lcd->dc_port, g_lcd->dc_pin, GPIO_PIN_RESET); }
-static inline void DC_Data(void) { HAL_GPIO_WritePin(g_lcd->dc_port, g_lcd->dc_pin, GPIO_PIN_SET); }
+static inline void DC_Cmd(void)  { g_lcd->dc_port->BSRR = (uint32_t)g_lcd->dc_pin << 16; __DSB(); }
+static inline void DC_Data(void) { g_lcd->dc_port->BSRR = (uint32_t)g_lcd->dc_pin;        __DSB(); }
 
 static void LCD_WriteCmd(uint8_t cmd) {
     DC_Cmd();

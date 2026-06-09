@@ -27,11 +27,19 @@ Project File Date:  06/09/2026
 <h2>Output:</h2>
 *** Using Compiler 'V6.23', folder: 'F:\Software\Keil\Core\ARM\ARMCLANG\Bin'
 Build target 'code'
-compiling freertos.c...
+../User/Src/LcdTask.c(5): warning: missing terminating '"' character [-Winvalid-pp-token]
+    5 | #include "string.h""
+      |                    ^
+../User/Src/LcdTask.c(5): warning: extra tokens at end of #include directive [-Wextra-tokens]
+    5 | #include "string.h""
+      |                    ^
+      |                    //
+2 warnings generated.
+compiling LcdTask.c...
 linking...
-Program Size: Code=57592 RO-data=6612 RW-data=936 ZI-data=426576  
+Program Size: Code=56776 RO-data=6612 RW-data=1012 ZI-data=426500  
 FromELF: creating hex file...
-"code\code.axf" - 0 Error(s), 0 Warning(s).
+"code\code.axf" - 0 Error(s), 2 Warning(s).
 
 <h2>Software Packages used:</h2>
 
