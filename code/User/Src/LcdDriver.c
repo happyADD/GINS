@@ -4,8 +4,15 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-// 全局实例指针，供 DMA 中断回调
+#define SPI_TO  100  // SPI 超时 ms
+
+// 超时自动恢复
 static LcdHandle_t *g_lcd = NULL;
+static inline HAL_StatusTypeDef SPI_Tx(uint8_t *p, uint16_t n) {
+    HAL_StatusTypeDef r = HAL_SPI_Transmit(g_lcd->hspi, p, n, SPI_TO);
+    if (r != HAL_OK) { HAL_SPI_DeInit(g_lcd->hspi); HAL_SPI_Init(g_lcd->hspi); }
+    return r;
+}
 
 // ============================================================================
 // 底层原子操作（CS 由 SPI 硬件 NSS 自动管理）
@@ -26,26 +33,26 @@ static inline void DC_Data(void)
 static void LCD_WriteCmd(uint8_t cmd)
 {
     DC_Cmd();
-    HAL_SPI_Transmit(g_lcd->hspi, &cmd, 1, HAL_MAX_DELAY);
+    SPI_Tx(&cmd, 1);
 }
 
 static void LCD_WriteData8(uint8_t data)
 {
     DC_Data();
-    HAL_SPI_Transmit(g_lcd->hspi, &data, 1, HAL_MAX_DELAY);
+    SPI_Tx(&data, 1);
 }
 
 static void LCD_WriteData16(uint16_t data)
 {
     uint8_t buf[] = {(uint8_t)(data >> 8), (uint8_t)(data & 0xFF)};
     DC_Data();
-    HAL_SPI_Transmit(g_lcd->hspi, buf, 2, HAL_MAX_DELAY);
+    SPI_Tx(buf, 2);
 }
 
 static void LCD_WriteDataBulk(const uint8_t *data, uint32_t len)
 {
     DC_Data();
-    HAL_SPI_Transmit(g_lcd->hspi, (uint8_t *)data, len, HAL_MAX_DELAY);
+    SPI_Tx((uint8_t *)data, (uint16_t)len);
 }
 
 // ============================================================================
@@ -221,7 +228,7 @@ void LCD_FillArea(LcdHandle_t *lcd, uint16_t xs, uint16_t ys, uint16_t xe, uint1
     while (pixel_count > 0)
     {
         uint32_t n = (pixel_count > chunk) ? chunk : pixel_count;
-        HAL_SPI_Transmit(lcd->hspi, buf, n * 2, HAL_MAX_DELAY);
+        SPI_Tx(buf, (uint16_t)(n * 2));
         pixel_count -= n;
     }
 }
@@ -281,7 +288,7 @@ void LCD_ShowChar(LcdHandle_t *lcd, uint16_t x, uint16_t y, char ch, uint16_t fg
 
     LCD_SetAddressWindow(x, y, x + font->Width - 1, y + font->Height - 1);
     DC_Data();
-    HAL_SPI_Transmit(lcd->hspi, row_buf, i * 2, HAL_MAX_DELAY);
+    SPI_Tx(row_buf, (uint16_t)(i * 2));
 }
 
 void LCD_ShowString(LcdHandle_t *lcd, uint16_t x, uint16_t y, const char *str,

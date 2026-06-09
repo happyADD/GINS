@@ -58,7 +58,7 @@ const osThreadAttr_t Sensor_attributes = {
 osThreadId_t FusionTaskHandle;
 const osThreadAttr_t FusionTask_attributes = {
   .name = "FusionTask",
-  .stack_size = 2048 * 4,
+  .stack_size = 8192 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
 /* Definitions for LCD */
@@ -111,7 +111,7 @@ void MX_FREERTOS_Init(void) {
 
   /* Create the semaphores(s) */
   /* creation of LcdSemHandle */
-  LcdSemHandleHandle = osSemaphoreNew(2, 1, &LcdSemHandle_attributes); /* 验证阶段初值=1，对接导航后改回 0 */
+  LcdSemHandleHandle = osSemaphoreNew(2, 0, &LcdSemHandle_attributes);
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */

@@ -15,14 +15,40 @@ void StartFusionTask(void *argument)
 
     ImuMsg_t   imuBuf;
     GnssData_t gnssBuf;
-    uint32_t   lcdTick = 0;
+    uint32_t   lcdTick = 0, ppsCnt = 0;
 
     for (;;) {
-        // 1. 处理 IMU 队列（100+ Hz）
         while (xQueueReceive(imuDataQueueHandle, &imuBuf, 0) == pdPASS) {
             ImuSample s;
             ImuToSample(imuBuf, s);
             g_nav.ProcessImu(0.01, s.gyro, s.accel);
+        }
+
+        if (xQueueReceive(GNSSDataQueueHandle, &gnssBuf, 0) == pdPASS) {
+            GpsMeasurement g;
+            GnssToGps(gnssBuf, g);
+            g_nav.ProcessGps(g);
+            ppsCnt++;
+            g_nav_display.gps_valid = 1;
+        }
+
+        if (++lcdTick >= 80) {
+            lcdTick = 0;
+            g_nav_display.roll      = (float)g_nav.roll();
+            g_nav_display.pitch     = (float)g_nav.pitch();
+            g_nav_display.yaw       = (float)g_nav.yaw();
+            g_nav_display.latitude  = g_nav.latitude();
+            g_nav_display.longitude = g_nav.longitude();
+            g_nav_display.altitude  = (float)g_nav.altitude();
+            auto vel = g_nav.velocity();
+            g_nav_display.ve = (float)vel(0);
+            g_nav_display.vn = (float)vel(1);
+            g_nav_display.vu = (float)vel(2);
+            g_nav_display.std_att  = (float)g_nav.std_att_deg();
+            g_nav_display.std_pos  = (float)g_nav.std_pos_m();
+            g_nav_display.imu_rate = 100;
+            g_nav_display.pps_count = ppsCnt;
+            osSemaphoreRelease(LcdSemHandleHandle);
         }
 
         // 2. 处理 GPS 队列（~2 Hz）

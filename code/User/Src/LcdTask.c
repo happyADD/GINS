@@ -2,77 +2,100 @@
 #include "task.h"
 #include "cmsis_os.h"
 #include "spi.h"
-#include "string.h"
+#include <string.h>
+#include <stdio.h>
 
-// ===== HUD 演示数据 =====
-NavDisplayData_t g_nav_display = {
-    .roll = 2.5f, .pitch = -1.2f, .yaw = 128.6f,
-    .latitude = 31.4140, .longitude = 121.4730,
-    .altitude = 15.2f,
-    .ve = 0.3f, .vn = 1.2f, .vu = -0.1f,
-    .std_att = 0.0012f, .std_pos = 2.5f,
-    .gps_valid = 1, .imu_rate = 100, .pps_count = 42,
-};
+NavDisplayData_t g_nav_display;
 extern osSemaphoreId_t LcdSemHandleHandle;
 
 static LcdHandle_t g_lcd;
 
-// ============================================================================
-// HUD 渲染（直接绘制到屏幕）
-// ============================================================================
-static void RenderNavHUD(LcdHandle_t* lcd, const NavDisplayData_t* d)
+#define VX_VAL    80
+#define VX_VAL2   44
+#define VX_VN_VAL 156
+#define VAL_W     140   // 24pt "±123.4567" = 11ch × 12px = 132, 取 140
+#define VAL_H     28
+
+// 擦除旧值 + 写新值
+static void DrawValue(uint16_t x, uint16_t y, const char* val, uint16_t color, uint8_t size)
 {
-    uint16_t w = lcd->width, h = lcd->height;
-
-    LCD_Clear(lcd, LCD_COLOR_BLACK);
-
-    LCD_FillArea(lcd, 0, 0, w, 38, LCD_COLOR_BLUE);
-    LCD_ShowString(lcd, 8, 10, "GNSS-IMU Navigator", LCD_COLOR_WHITE, LCD_COLOR_BLUE, 24);
-
-    uint16_t y = 48;
-    LCD_ShowString(lcd, 8, y,  "Roll:",       LCD_COLOR_WHITE,  LCD_COLOR_BLACK, 24);
-    LCD_ShowString(lcd, 80, y, "+002.5000",   LCD_COLOR_GREEN,  LCD_COLOR_BLACK, 24);
-    y += 28;
-    LCD_ShowString(lcd, 8, y,  "Pitch:",      LCD_COLOR_WHITE,  LCD_COLOR_BLACK, 24);
-    LCD_ShowString(lcd, 80, y, "-001.2000",   LCD_COLOR_GREEN,  LCD_COLOR_BLACK, 24);
-    y += 28;
-    LCD_ShowString(lcd, 8, y,  "Yaw:",        LCD_COLOR_WHITE,  LCD_COLOR_BLACK, 24);
-    LCD_ShowString(lcd, 80, y, "128.6000",    LCD_COLOR_GREEN,  LCD_COLOR_BLACK, 24);
-    y += 36;
-
-    LCD_FillArea(lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
-    y += 6;
-
-    LCD_ShowString(lcd, 8, y, "Lat:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 60, y, "31.4140000", LCD_COLOR_CYAN, LCD_COLOR_BLACK, 20);
-    y += 24;
-    LCD_ShowString(lcd, 8, y, "Lon:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 60, y, "121.4730000", LCD_COLOR_CYAN, LCD_COLOR_BLACK, 20);
-    y += 24;
-    LCD_ShowString(lcd, 8, y, "Alt:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 60, y, "15.2 m", LCD_COLOR_CYAN, LCD_COLOR_BLACK, 20);
-    y += 28;
-
-    LCD_FillArea(lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
-    y += 6;
-
-    LCD_ShowString(lcd, 8, y, "Ve:",      LCD_COLOR_WHITE,   LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 44, y, "+0.300", LCD_COLOR_YELLOW, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 120, y, "Vn:",     LCD_COLOR_WHITE,   LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 156, y, "+1.200", LCD_COLOR_YELLOW, LCD_COLOR_BLACK, 20);
-    y += 24;
-    LCD_ShowString(lcd, 8, y, "Vu:",      LCD_COLOR_WHITE,   LCD_COLOR_BLACK, 20);
-    LCD_ShowString(lcd, 44, y, "-0.100", LCD_COLOR_YELLOW, LCD_COLOR_BLACK, 20);
-    y += 32;
-
-    LCD_FillArea(lcd, 0, h - 45, w - 1, h - 43, LCD_COLOR_GRAY);
-    LCD_ShowString(lcd, 8, h - 36, "GPS: OK  Rate: 100Hz  PPS: 42", LCD_COLOR_GREEN, LCD_COLOR_BLACK, 16);
-    LCD_ShowString(lcd, 8, h - 16, "StdAtt:0.0012  StdPos:2.5", LCD_COLOR_GRAY, LCD_COLOR_BLACK, 16);
+    LCD_FillArea(&g_lcd, x, y, x + VAL_W - 1, y + VAL_H - 1, LCD_COLOR_BLACK);
+    LCD_ShowString(&g_lcd, x, y, val, color, LCD_COLOR_BLACK, size);
 }
 
-// ============================================================================
-// LCD 屏显任务
-// ============================================================================
+// 静态框架 — 仅绘制一次
+static void DrawStaticFrame(void)
+{
+    uint16_t w = g_lcd.width, h = g_lcd.height;
+    uint16_t y;
+
+    LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
+    LCD_FillArea(&g_lcd, 0, 0, w, 38, LCD_COLOR_BLUE);
+    LCD_ShowString(&g_lcd, 8, 10, "GNSS-IMU Navigator", LCD_COLOR_WHITE, LCD_COLOR_BLUE, 24);
+
+    y = 48;
+    LCD_ShowString(&g_lcd, 8, y,   "Roll:",  LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
+    y += VAL_H;
+    LCD_ShowString(&g_lcd, 8, y,   "Pitch:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
+    y += VAL_H;
+    LCD_ShowString(&g_lcd, 8, y,   "Yaw:",   LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
+    y += 8;
+    LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
+    y += 10;
+
+    LCD_ShowString(&g_lcd, 8, y, "Lat:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    y += 24;
+    LCD_ShowString(&g_lcd, 8, y, "Lon:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    y += 24;
+    LCD_ShowString(&g_lcd, 8, y, "Alt:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    y += 10;
+    LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
+    y += 10;
+
+    LCD_ShowString(&g_lcd, 8,     y,      "Ve:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    LCD_ShowString(&g_lcd, 120,   y,      "Vn:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    LCD_ShowString(&g_lcd, 8,     y + 24, "Vu:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+
+    LCD_FillArea(&g_lcd, 0, h - 45, w - 1, h - 43, LCD_COLOR_GRAY);
+}
+
+// 仅更新动态数值
+static void UpdateHUD(const NavDisplayData_t* d)
+{
+    char buf[32];
+    uint16_t w = g_lcd.width, h = g_lcd.height;
+
+    snprintf(buf, sizeof(buf), "%+8.4f", d->roll);
+    DrawValue(VX_VAL, 48, buf, LCD_COLOR_GREEN, 24);
+    snprintf(buf, sizeof(buf), "%+8.4f", d->pitch);
+    DrawValue(VX_VAL, 76, buf, LCD_COLOR_GREEN, 24);
+    snprintf(buf, sizeof(buf), "%8.4f", d->yaw);
+    DrawValue(VX_VAL, 104, buf, LCD_COLOR_GREEN, 24);
+
+    snprintf(buf, sizeof(buf), "%.7f", d->latitude);
+    DrawValue(60, 122, buf, LCD_COLOR_CYAN, 20);
+    snprintf(buf, sizeof(buf), "%.7f", d->longitude);
+    DrawValue(60, 146, buf, LCD_COLOR_CYAN, 20);
+    snprintf(buf, sizeof(buf), "%.1f m", d->altitude);
+    DrawValue(60, 170, buf, LCD_COLOR_CYAN, 20);
+
+    snprintf(buf, sizeof(buf), "%+6.3f", d->ve);
+    DrawValue(VX_VAL2, 190, buf, LCD_COLOR_YELLOW, 20);
+    snprintf(buf, sizeof(buf), "%+6.3f", d->vn);
+    DrawValue(VX_VN_VAL, 190, buf, LCD_COLOR_YELLOW, 20);
+    snprintf(buf, sizeof(buf), "%+6.3f", d->vu);
+    DrawValue(VX_VAL2, 214, buf, LCD_COLOR_YELLOW, 20);
+
+    LCD_FillArea(&g_lcd, 0, h - 44, w - 1, h - 16, LCD_COLOR_BLACK);
+    snprintf(buf, sizeof(buf), "GPS:%s  IMU:%uHz  PPS:%u",
+             d->gps_valid ? "OK" : "NO",
+             (unsigned)d->imu_rate, (unsigned)d->pps_count);
+    LCD_ShowString(&g_lcd, 8, h - 36, buf,
+                   d->gps_valid ? LCD_COLOR_GREEN : LCD_COLOR_RED, LCD_COLOR_BLACK, 16);
+    snprintf(buf, sizeof(buf), "StdAtt:%.4f  StdPos:%.4f", d->std_att, d->std_pos);
+    LCD_ShowString(&g_lcd, 8, h - 16, buf, LCD_COLOR_GRAY, LCD_COLOR_BLACK, 16);
+}
+
 void StartLCDTask(void* argument)
 {
     (void)argument;
@@ -88,10 +111,12 @@ void StartLCDTask(void* argument)
     LCD_SetDirection(&g_lcd, LCD_DIR_VERTICAL);
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    // 一次性绘制 HUD
-    RenderNavHUD(&g_lcd, &g_nav_display);
+    DrawStaticFrame();
 
-    for (;;) { osDelay(1000); }
+    for (;;) {
+        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
+        UpdateHUD(&g_nav_display);
+    }
 }
 
 void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef* hspi)
