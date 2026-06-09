@@ -115,38 +115,14 @@ void StartLCDTask(void* argument) {
     // 背光开启
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    // ===== DIAG: 阻塞填充全屏红→绿→蓝，验证基础 SPI 像素写入 =====
-    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_RED);
-    osDelay(2000);
+    // ===== TEST: 黑底 + 白框 + 文字，验证基础显示 =====
+    LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
+    LCD_FillArea(&g_lcd, 50, 50, 189, 189, LCD_COLOR_WHITE);    // 白框
+    LCD_FillArea(&g_lcd, 52, 52, 187, 187, LCD_COLOR_BLACK);    // 黑心
+    LCD_ShowString(&g_lcd, 80, 105, "TEST", LCD_COLOR_GREEN, LCD_COLOR_BLACK, 16);
+    LCD_ShowString(&g_lcd, 70, 125, "LCD OK", LCD_COLOR_CYAN,  LCD_COLOR_BLACK, 16);
 
-    // ===== DIAG: 再填充绿色 =====
-    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_GREEN);
-    osDelay(2000);
-
-    // ===== DIAG: 再填充蓝色 =====
-    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_BLUE);
-    osDelay(2000);
-    memset(g_frame_buffer, 0, LCD_FRAME_BYTES);
-    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,   0, 0, 48, 280, LCD_COLOR_RED);
-    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  48, 0, 48, 280, LCD_COLOR_GREEN);
-    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  96, 0, 48, 280, LCD_COLOR_BLUE);
-    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 144, 0, 48, 280, LCD_COLOR_YELLOW);
-    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 192, 0, 48, 280, LCD_COLOR_CYAN);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  4, 125, "RED",   LCD_COLOR_BLACK, LCD_COLOR_RED,    16);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 52, 125, "GREEN",  LCD_COLOR_BLACK, LCD_COLOR_GREEN,  16);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 100,125, "BLUE",   LCD_COLOR_WHITE, LCD_COLOR_BLUE,   16);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 148,125, "YELLOW", LCD_COLOR_BLACK, LCD_COLOR_YELLOW, 16);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 196,125, "CYAN",   LCD_COLOR_BLACK, LCD_COLOR_CYAN,   16);
-    LCD_UpdateFrameAsync(&g_lcd, g_frame_buffer);
-    osDelay(2000);  // 停留 2 秒
-
-    // ===== TEST: HUD 界面 =====
-    for (;;) {
-        if (g_lcd.is_busy) { osDelay(10); continue; }
-        RenderNavDisplay(g_frame_buffer, &g_nav_display);
-        LCD_UpdateFrameAsync(&g_lcd, g_frame_buffer);
-        osDelay(500);
-    }
+    for (;;) { osDelay(1000); }
 }
 
 // ============================================================================
