@@ -5,7 +5,7 @@
 #define IMU_BUFFER_MAX 266
 uint8_t imuUartRxBuffer[1];
 uint8_t imuBuff[IMU_BUFFER_MAX];
-uint8_t isReceiveCplt = 0;
+volatile uint8_t isReceiveCplt = 0;
 ImuMsg_t newImuMsg; // 解析后的IMU数据（实体，非指针）
 
 // GNSS
@@ -81,6 +81,7 @@ inline void toGnssData(GnssData_t *gnssData, GnssFix_t *gnssDataRaw)
     gnssData->N_S = gnssDataRaw->N_S[0];
     gnssData->longitude = Convert_to_degrees(gnssDataRaw->longitude);
     gnssData->E_W = gnssDataRaw->E_W[0];
+    gnssData->altitude = atof(gnssDataRaw->altitude);
 }
 
 void ParseGpsBuffer(void)
@@ -90,7 +91,7 @@ void ParseGpsBuffer(void)
     char i = 0;
 
     GnssDataRaw.isGetData = false;
-    for (i = 0; i <= 6; i++)
+    for (i = 0; i <= 9; i++)
     {
         if (i == 0)
         {
@@ -123,6 +124,9 @@ void ParseGpsBuffer(void)
                     break;
                 case 6:
                     CopyGpsField(GnssDataRaw.E_W, E_W_Length, subString, fieldLen);
+                    break;
+                case 9:
+                    CopyGpsField(GnssDataRaw.altitude, altitude_Length, subString, fieldLen);
                     break;
 
                 default:
@@ -341,4 +345,5 @@ void clrStruct()
     memset(GnssDataRaw.N_S, 0, N_S_Length);
     memset(GnssDataRaw.longitude, 0, longitude_Length);
     memset(GnssDataRaw.E_W, 0, E_W_Length);
+    memset(GnssDataRaw.altitude, 0, altitude_Length);
 }

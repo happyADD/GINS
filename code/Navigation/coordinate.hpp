@@ -1,14 +1,13 @@
 #pragma once
 #include "types.hpp"
+#include "earth_model.hpp"
 #include <cmath>
 
-namespace gnss_ins::transform {
-
-// FLU → RFU 坐标变换矩阵
-inline const Matrix3d kFluToRfu = (Matrix3d() <<
-    0.0, 1.0,  0.0,
-    1.0, 0.0,  0.0,
-    0.0, 0.0, -1.0
+// FLU → RFU: X(R)=左(Y_FLU), Y(F)=前(X_FLU), Z(U)=上(Z_FLU)
+inline const Matrix3d FluToRfu = (Matrix3d() <<
+    0.0, 1.0, 0.0,
+    1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0
 ).finished();
 
 inline Matrix3d EulerToDcmNb(Degree roll, Degree pitch, Degree yaw) noexcept {
@@ -27,8 +26,6 @@ inline Matrix3d EulerToDcmNb(Degree roll, Degree pitch, Degree yaw) noexcept {
 }
 
 inline void DcmToEuler(const Matrix3d& Cnb, Degree& roll, Degree& pitch, Degree& yaw) noexcept {
-    // MATLAB 使用 atan(y/x) (范围[-90°,90°])，不是 atan2
-    // 象限判断必须与 atan 配合使用
     roll  = std::atan(-Cnb(0,2) / Cnb(2,2));
     pitch = std::atan2( Cnb(1,2), std::sqrt(Cnb(1,0)*Cnb(1,0) + Cnb(1,1)*Cnb(1,1)));
     yaw   = std::atan( Cnb(1,0) / Cnb(1,1));
@@ -37,12 +34,8 @@ inline void DcmToEuler(const Matrix3d& Cnb, Degree& roll, Degree& pitch, Degree&
     pitch *= constants::kRadToDeg;
     yaw   *= constants::kRadToDeg;
 
-    // 象限判断（与 MATLAB atti_cal_cq_modi.m:122-132 一致）
-    if (Cnb(1,1) < 0) {
-        yaw += 180.0;
-    } else if (Cnb(1,0) < 0) {
-        yaw += 360.0;
-    }
+    if (Cnb(1,1) < 0)           yaw += 180.0;
+    else if (Cnb(1,0) < 0)      yaw += 360.0;
 
     if (Cnb(2,2) < 0) {
         if (Cnb(0,2) > 0) roll = -(180.0 - roll);
@@ -51,21 +44,21 @@ inline void DcmToEuler(const Matrix3d& Cnb, Degree& roll, Degree& pitch, Degree&
 }
 
 inline Quatd EulerToQuat(Degree roll, Degree pitch, Degree yaw) noexcept {
-    double r = roll  * constants::kDegToRad * 0.5;
+    double r = roll * constants::kDegToRad * 0.5;
     double p = pitch * constants::kDegToRad * 0.5;
-    double h = yaw   * constants::kDegToRad * 0.5;
+    double h = yaw * constants::kDegToRad * 0.5;
     double cr = std::cos(r), sr = std::sin(r);
     double cp = std::cos(p), sp = std::sin(p);
     double ch = std::cos(h), sh = std::sin(h);
-
     return Quatd(
-        ch*cp*cr + sh*sp*sr,           // w = q0
-        ch*sp*cr + sh*cp*sr,           // x = q1
-        ch*cp*sr - sh*sp*cr,           // y = q2
-        -sh*cp*cr + ch*sp*sr           // z = q3
+        ch*cp*cr + sh*sp*sr,
+        ch*sp*cr + sh*cp*sr,
+        ch*cp*sr - sh*sp*cr,
+        -sh*cp*cr + ch*sp*sr
     );
 }
 
+/// JPL 惯例四元数 → C_n^b 方向余弦矩阵
 inline Matrix3d QuatToDcmNb(const Quatd& q) noexcept {
     double q0 = q.w(), q1 = q.x(), q2 = q.y(), q3 = q.z();
     Matrix3d Cnb;
@@ -80,5 +73,3 @@ inline Matrix3d QuatToDcmNb(const Quatd& q) noexcept {
     Cnb(2,2) = q3*q3 - q2*q2 - q1*q1 + q0*q0;
     return Cnb;
 }
-
-} // namespace gnss_ins::transform

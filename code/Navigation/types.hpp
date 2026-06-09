@@ -2,10 +2,6 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <cstddef>
-#include <vector>
-#include <string>
-
-namespace gnss_ins {
 
 // ==================== 基础类型别名 ====================
 using Vector3d  = Eigen::Vector3d;
@@ -31,11 +27,11 @@ namespace constants {
     constexpr double kPi        = 3.141592653589793;
 }
 
-// ==================== IMU 单次采样数据 ====================
+// ==================== IMU 单次采样数据（算法内部，已转 RFU） ====================
 struct ImuSample {
     Second   timestamp;
-    Vector3d gyro;    // deg/s, b系, FLU原始值
-    Vector3d accel;   // 原始AD值, b系
+    Vector3d gyro;    // deg/s, b系 RFU
+    Vector3d accel;   // m/s², b系 RFU
 };
 
 // ==================== GPS 量测数据 ====================
@@ -75,17 +71,17 @@ struct ImuCorrection {
 
 // ==================== 滤波器配置 ====================
 struct FilterConfig {
-    Second  discrete_period = 1.0;      // T_D
+    Second  discrete_period = 1.0;
     Second  measurement_interval = 0.5;
 
-    double  init_att_err_arcsec  = 150.0;
-    double  init_vel_err      = 0.6;
-    double  init_pos_err_m    = 50.0;
+    double  init_att_err_arcsec = 150.0;
+    double  init_vel_err     = 0.6;
+    double  init_pos_err_m   = 50.0;
     double  init_gyro_bias_dph = 0.1;
     double  init_acc_bias_ug  = 100.0;
 
-    double  gyro_rw_arcsec     = 1.0;
-    double  acc_rw_ug          = 100.0;
+    double  gyro_rw_arcsec    = 1.0;
+    double  acc_rw_ug         = 100.0;
 
     double  tau_gyro  = 3600.0;
     double  tau_acc   = 1800.0;
@@ -99,19 +95,9 @@ struct FilterConfig {
     double  zupt_vel_std      = 0.001;
 };
 
-// ==================== 数据集 ====================
-struct Dataset {
-    std::vector<ImuSample>      imu_samples;
-    std::vector<GpsMeasurement> gps_measurements;
-    std::vector<NavigationState> ground_truth;
-    std::vector<Degree>         heading_ref;
-};
-
 // ==================== 量测模型 ====================
 struct MeasurementModel {
     Eigen::Matrix<double, 7, 18> H = Eigen::Matrix<double, 7, 18>::Zero();
     Eigen::Matrix<double, 7, 7>  R = Eigen::Matrix<double, 7, 7>::Zero();
     Eigen::Matrix<double, 7, 1>  Z = Eigen::Matrix<double, 7, 1>::Zero();
 };
-
-} // namespace gnss_ins

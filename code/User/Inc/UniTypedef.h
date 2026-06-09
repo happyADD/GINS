@@ -39,6 +39,7 @@ typedef struct
 #define N_S_Length 2
 #define longitude_Length 12
 #define E_W_Length 2 
+#define altitude_Length 8
 
 typedef struct 
 {
@@ -49,7 +50,8 @@ typedef struct
 	char latitude[latitude_Length];		
 	char N_S[N_S_Length];	
 	char longitude[longitude_Length];	
-	char E_W[E_W_Length];		
+	char E_W[E_W_Length];
+    char altitude[altitude_Length];
 	volatile char isUsefull;		
 } GnssFix_t;
 
@@ -60,7 +62,8 @@ typedef struct
 	float latitude;		
 	char N_S;	
 	float longitude;	
-	char E_W;	
+	char E_W;
+    float altitude;          // 海拔高度 (m)
 } GnssData_t;
 
 #endif /* __UNI_TYPEDEF_H__ */

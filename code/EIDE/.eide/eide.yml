@@ -112,8 +112,8 @@ targets:
         - .cmsis/include
         - ../MDK-ARM/RTE/_code
         - ../User/Inc
+        - ../Navigation
         - ../Math/Eigen
-        - ../Math
       libList:
         - ../Math/Eigen
     excludeList: []
