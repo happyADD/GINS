@@ -78,6 +78,11 @@ osMessageQueueId_t GNSSDataQueueHandle;
 const osMessageQueueAttr_t GNSSDataQueue_attributes = {
   .name = "GNSSDataQueue"
 };
+/* Definitions for LcdSemHandle */
+osSemaphoreId_t LcdSemHandleHandle;
+const osSemaphoreAttr_t LcdSemHandle_attributes = {
+  .name = "LcdSemHandle"
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -89,24 +94,6 @@ void StartFusionTask(void *argument);
 void StartLCDTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
-
-/* Hook prototypes */
-void vApplicationIdleHook(void);
-
-/* USER CODE BEGIN 2 */
-void vApplicationIdleHook( void )
-{
-   /* vApplicationIdleHook() will only be called if configUSE_IDLE_HOOK is set
-   to 1 in FreeRTOSConfig.h. It will be called on each iteration of the idle
-   task. It is essential that code added to this hook function never attempts
-   to block in any way (for example, call xQueueReceive() with a block time
-   specified, or call vTaskDelay()). If the application makes use of the
-   vTaskDelete() API function (as this demo application does) then it is also
-   important that vApplicationIdleHook() is permitted to return to its calling
-   function, because it is the responsibility of the idle task to clean up
-   memory allocated by the kernel to any task that has since been deleted. */
-}
-/* USER CODE END 2 */
 
 /**
   * @brief  FreeRTOS initialization
@@ -121,6 +108,10 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
   /* USER CODE END RTOS_MUTEX */
+
+  /* Create the semaphores(s) */
+  /* creation of LcdSemHandle */
+  LcdSemHandleHandle = osSemaphoreNew(1, 1, &LcdSemHandle_attributes);
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */

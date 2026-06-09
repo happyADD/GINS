@@ -80,6 +80,8 @@ virtualFolder:
       files:
         - path: ../User/Src/SensorTask.c
         - path: ../User/Src/FusionTask.cpp
+        - path: ../User/Src/LcdTask.c
+        - path: ../User/Src/LcdDriver.c
       folders: []
     - name: MathSupport
       files:

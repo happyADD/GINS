@@ -570,16 +570,16 @@ void RenderNavDisplay(uint8_t* frame_buffer, NavDisplayData_t* data) {
 ### 9.1 新建文件
 
 ```
-code/User/Inc/lcd_driver.h      # LCD 驱动头文件
-code/User/Src/lcd_driver.c      # LCD 驱动实现（初始化、画点、填充、异步刷新）
-code/User/Src/lcd_task.c        # 屏显 FreeRTOS 任务 + RenderNavDisplay
+code/User/Inc/LcdDriver.h      # LCD 驱动头文件
+code/User/Src/LcdDriver.c      # LCD 驱动实现（初始化、画点、填充、异步刷新）
+code/User/Src/LcdTask.c        # 屏显 FreeRTOS 任务 + RenderNavDisplay
 ```
 
 ### 9.2 CubeMX 需额外配置的 GPIO（仅一次性）
 
 在 `code.ioc` 中：
 1. 搜索并分配 CS/DC/RES/BL 引脚为 `GPIO_Output`
-2. 可设置 BL 为 Timer PWM 输出（用于背光亮度调节）
+2. 可设置 BL 为 Timer PWM 输出（本项目不调节背光）
 3. 重新生成代码 → CubeMX 自动生成 `MX_GPIO_Init()` 中的引脚初始化
 
 ### 9.3 需修改的 CubeMX 生成文件（仅在 USER CODE 标记内）
