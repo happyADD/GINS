@@ -231,20 +231,30 @@ void LCD_ShowChar(LcdHandle_t* lcd, uint16_t x, uint16_t y, char ch,
 
     uint16_t offset = (uint16_t)(ch - ' ') * csize;
     uint8_t  char_w = csize / rows_per_col;
-    uint16_t y0 = y;
 
-    for (uint8_t col = 0; col < char_w; col++) {
-        for (uint8_t row_byte = 0; row_byte < rows_per_col; row_byte++) {
-            uint8_t byte_idx = (uint8_t)(offset + col * rows_per_col + row_byte);
-            uint8_t bits = font[byte_idx];
-            for (uint8_t bit = 0; bit < 8; bit++) {
-                if (x < lcd->width && y < lcd->height)
-                    LCD_DrawPoint(lcd, x, y, (bits & 0x80) ? fg : bg);
-                bits <<= 1; y++;
-                if (y - y0 >= size) { y = y0; x++; break; }
-            }
-            if (x >= lcd->width) return;
+    if (x + char_w > lcd->width || y + size > lcd->height) return;
+
+    // 一次性设置整个字符的地址窗口
+    LCD_SetAddressWindow(x, y, x + char_w - 1, y + size - 1);
+
+    // 在栈上构建行缓冲区，行优先逐行发送
+    uint8_t  row_buf[48];   // max char_w * 2 ≤ 24*2 = 48 bytes
+    uint16_t row_pixels = char_w;
+
+    for (uint8_t row = 0; row < size; row++) {
+        uint8_t byte_in_col = row / 8;          // 当前行在第几个字节内
+        uint8_t bit_in_byte = 7 - (row % 8);    // 当前行对应字节的哪一位
+
+        for (uint8_t col = 0; col < char_w; col++) {
+            uint16_t byte_idx = offset + (uint16_t)col * rows_per_col + byte_in_col;
+            uint8_t  pixel    = (font[byte_idx] >> bit_in_byte) & 0x01;
+            uint16_t color    = pixel ? fg : bg;
+            row_buf[col * 2]     = (uint8_t)(color >> 8);
+            row_buf[col * 2 + 1] = (uint8_t)(color & 0xFF);
         }
+
+        DC_Data();
+        HAL_SPI_Transmit(lcd->hspi, row_buf, row_pixels * 2, HAL_MAX_DELAY);
     }
 }
 
