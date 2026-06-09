@@ -119,8 +119,7 @@ void StartLCDTask(void* argument) {
     LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
     LCD_FillArea(&g_lcd, 50, 50, 189, 189, LCD_COLOR_WHITE);    // 白框
     LCD_FillArea(&g_lcd, 52, 52, 187, 187, LCD_COLOR_BLACK);    // 黑心
-    LCD_ShowString(&g_lcd, 60, 100, "TEST",   LCD_COLOR_GREEN, LCD_COLOR_BLACK, 24);
-    LCD_ShowString(&g_lcd, 50, 130, "LCD OK", LCD_COLOR_CYAN,  LCD_COLOR_BLACK, 24);
+    LCD_ShowString(&g_lcd, 50, 130, "LCD", LCD_COLOR_CYAN,  LCD_COLOR_BLACK, 24);
 
     for (;;) { osDelay(1000);}
 }

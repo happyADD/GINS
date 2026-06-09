@@ -149,7 +149,7 @@ void LCD_SetDirection(LcdHandle_t* lcd, LcdDirection_t dir) {
 
     switch (dir) {
     case LCD_DIR_VERTICAL:
-        LCD_WriteData8(0x00);
+        LCD_WriteData8(0x40);  // MX=1: 列地址从右到左，适配面板物理方向
         lcd->width  = LCD_WIDTH;
         lcd->height = LCD_HEIGHT;
         break;
@@ -234,16 +234,17 @@ void LCD_ShowChar(LcdHandle_t* lcd, uint16_t x, uint16_t y, char ch,
 
     LCD_SetAddressWindow(x, y, x + char_w - 1, y + size - 1);
 
-    // 行优先逐行发送
+    // 行优先逐行发送（MX=1 时列地址逆序，像素按逆序填充 row_buf）
     uint8_t row_buf[48];
     for (uint8_t row = 0; row < size; row++) {
         for (uint8_t col = 0; col < char_w; col++) {
             uint16_t byte_idx = offset + (uint16_t)row * row_bytes + (col / 8);
-            uint8_t  bit_idx  = 7 - (col & 7);
+            uint8_t  bit_idx  = 7 - (col & 7);          // MSB=左
             uint8_t  pixel    = (table[byte_idx] >> bit_idx) & 0x01;
             uint16_t color    = pixel ? fg : bg;
-            row_buf[col * 2]     = (uint8_t)(color >> 8);
-            row_buf[col * 2 + 1] = (uint8_t)(color & 0xFF);
+            uint8_t  dst      = (char_w - 1 - col) * 2;  // MX=1: 逆序填充
+            row_buf[dst]      = (uint8_t)(color >> 8);
+            row_buf[dst + 1]  = (uint8_t)(color & 0xFF);
         }
         DC_Data();
         HAL_SPI_Transmit(lcd->hspi, row_buf, char_w * 2, HAL_MAX_DELAY);
@@ -256,7 +257,7 @@ void LCD_ShowString(LcdHandle_t* lcd, uint16_t x, uint16_t y, const char* str,
         if (x + size / 2 > lcd->width) { x = 0; y += size; }
         if (y + size > lcd->height) break;
         LCD_ShowChar(lcd, x, y, *str, fg, bg, size);
-        x += size / 2; str++;
+        x += size/2; str++;
     }
 }
 

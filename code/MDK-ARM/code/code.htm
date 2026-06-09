@@ -3,7 +3,7 @@
 <title>Static Call Graph - [code\code.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image code\code.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 18:53:39 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 19:10:50 2026
 <BR><P>
 <H3>Maximum Stack Usage =        528 bytes + Unknown(Functions without stacksize, Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -1985,7 +1985,7 @@ Global Symbols
 <BR>[Called By]<UL><LI><a href="#[a2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
 </UL>
 
-<P><STRONG><a name="[158]"></a>LCD_ShowChar</STRONG> (Thumb, 266 bytes, Stack size 96 bytes, lcddriver.o(.text.LCD_ShowChar))
+<P><STRONG><a name="[158]"></a>LCD_ShowChar</STRONG> (Thumb, 258 bytes, Stack size 96 bytes, lcddriver.o(.text.LCD_ShowChar))
 <BR><BR>[Stack]<UL><LI>Max Depth = 168<LI>Call Chain = LCD_ShowChar &rArr; LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
 <BR>[Calls]<UL><LI><a href="#[140]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
@@ -2155,7 +2155,7 @@ Global Symbols
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> freertos.o(.text.MX_FREERTOS_Init)
 </UL>
-<P><STRONG><a name="[a2]"></a>StartLCDTask</STRONG> (Thumb, 192 bytes, Stack size 16 bytes, lcdtask.o(.text.StartLCDTask))
+<P><STRONG><a name="[a2]"></a>StartLCDTask</STRONG> (Thumb, 168 bytes, Stack size 16 bytes, lcdtask.o(.text.StartLCDTask))
 <BR><BR>[Stack]<UL><LI>Max Depth = 528<LI>Call Chain = StartLCDTask &rArr; LCD_Clear &rArr; LCD_FillArea &rArr; LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
 <BR>[Calls]<UL><LI><a href="#[172]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;osDelay
