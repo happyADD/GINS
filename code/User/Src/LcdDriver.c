@@ -260,41 +260,28 @@ void LCD_ShowChar(LcdHandle_t *lcd, uint16_t x, uint16_t y, char ch, uint16_t fg
     if (x + font->Width > lcd->width || y + font->Height > lcd->height) return;
 
     uint16_t offset = (uint16_t)(ch - ' ') * font->Sizes;
-    uint16_t buf[1024];
+
+    // 参考 lcd_spi_200.c: LSB first, 逐字节填充行优先 buffer
+    static uint8_t row_buf[2048];
     uint16_t i = 0, w_cnt = 0;
 
-    // 参考 lcd_spi_200.c LCD_DisplayChar: LSB first, 逐字节填充行优先 buffer
     for (uint16_t idx = 0; idx < font->Sizes; idx++)
     {
         uint8_t bits = font->pTable[offset + idx];
         for (uint8_t bit = 0; bit < 8; bit++)
         {
-            buf[i++] = (bits & 0x01) ? fg : bg;
+            uint16_t color = (bits & 0x01) ? fg : bg;
+            row_buf[i * 2]     = (uint8_t)(color >> 8);
+            row_buf[i * 2 + 1] = (uint8_t)(color & 0xFF);
+            i++;
             bits >>= 1;
             if (++w_cnt == font->Width) { w_cnt = 0; break; }
         }
     }
 
     LCD_SetAddressWindow(x, y, x + font->Width - 1, y + font->Height - 1);
-
-    // 切换到 16-bit SPI 模式批量发送
-    g_lcd->hspi->Instance->CR1 &= ~SPI_CR1_SPE;
-    g_lcd->hspi->Instance->CR1 |= SPI_CR1_DFF;
-    g_lcd->hspi->Instance->CR1 |= SPI_CR1_SPE;
-
     DC_Data();
-    CS_L();
-    for (uint16_t k = 0; k < i; k++) {
-        while (!(g_lcd->hspi->Instance->SR & SPI_SR_TXE));
-        g_lcd->hspi->Instance->DR = buf[k];
-    }
-    while (g_lcd->hspi->Instance->SR & SPI_SR_BSY);
-    CS_H();
-
-    // 恢复 8-bit SPI 模式
-    g_lcd->hspi->Instance->CR1 &= ~SPI_CR1_SPE;
-    g_lcd->hspi->Instance->CR1 &= ~SPI_CR1_DFF;
-    g_lcd->hspi->Instance->CR1 |= SPI_CR1_SPE;
+    HAL_SPI_Transmit(lcd->hspi, row_buf, i * 2, HAL_MAX_DELAY);
 }
 
 void LCD_ShowString(LcdHandle_t *lcd, uint16_t x, uint16_t y, const char *str,
