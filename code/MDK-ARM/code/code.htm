@@ -3,7 +3,7 @@
 <title>Static Call Graph - [code\code.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image code\code.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 18:29:14 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 18:33:28 2026
 <BR><P>
 <H3>Maximum Stack Usage =        568 bytes + Unknown(Functions without stacksize, Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -1982,7 +1982,7 @@ Global Symbols
 </UL>
 <BR>[Calls]<UL><LI><a href="#[158]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GetTick
 </UL>
-<BR>[Called By]<UL><LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
+<BR>[Called By]<UL><LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
 </UL>
 
 <P><STRONG><a name="[17c]"></a>HAL_GPIO_Init</STRONG> (Thumb, 418 bytes, Stack size 48 bytes, stm32h7xx_hal_gpio.o(.text.HAL_GPIO_Init))
@@ -1993,13 +1993,9 @@ Global Symbols
 <LI><a href="#[19d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;MX_GPIO_Init
 </UL>
 
-<P><STRONG><a name="[194]"></a>HAL_GPIO_WritePin</STRONG> (Thumb, 10 bytes, Stack size 0 bytes, stm32h7xx_hal_gpio.o(.text.HAL_GPIO_WritePin))
+<P><STRONG><a name="[195]"></a>HAL_GPIO_WritePin</STRONG> (Thumb, 10 bytes, Stack size 0 bytes, stm32h7xx_hal_gpio.o(.text.HAL_GPIO_WritePin))
 <BR><BR>[Called By]<UL><LI><a href="#[19d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;MX_GPIO_Init
-<LI><a href="#[192]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillArea
-<LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
-<LI><a href="#[197]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_UpdateFrameAsync
-<LI><a href="#[196]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetDirection
-<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
+<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
 <LI><a href="#[a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
 </UL>
 
@@ -2241,7 +2237,7 @@ Global Symbols
 <LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
 <LI><a href="#[197]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_UpdateFrameAsync
 <LI><a href="#[196]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetDirection
-<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
+<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
 </UL>
 
 <P><STRONG><a name="[17f]"></a>HAL_SPI_Transmit_DMA</STRONG> (Thumb, 374 bytes, Stack size 16 bytes, stm32h7xx_hal_spi.o(.text.HAL_SPI_Transmit_DMA))
@@ -2414,37 +2410,34 @@ Global Symbols
 <P><STRONG><a name="[192]"></a>LCD_FillArea</STRONG> (Thumb, 144 bytes, Stack size 424 bytes, lcddriver.o(.text.LCD_FillArea))
 <BR><BR>[Stack]<UL><LI>Max Depth = 496<LI>Call Chain = LCD_FillArea &rArr; LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
-<BR>[Calls]<UL><LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
-<LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
+<BR>[Calls]<UL><LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 <LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
 </UL>
 <BR>[Called By]<UL><LI><a href="#[191]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Clear
 </UL>
 
-<P><STRONG><a name="[195]"></a>LCD_Init</STRONG> (Thumb, 1224 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_Init))
+<P><STRONG><a name="[194]"></a>LCD_Init</STRONG> (Thumb, 1258 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_Init))
 <BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = LCD_Init &rArr; HAL_SPI_Transmit
 </UL>
 <BR>[Calls]<UL><LI><a href="#[15d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_Delay
-<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
+<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
 <LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 </UL>
 <BR>[Called By]<UL><LI><a href="#[a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
 </UL>
 
-<P><STRONG><a name="[196]"></a>LCD_SetDirection</STRONG> (Thumb, 210 bytes, Stack size 24 bytes, lcddriver.o(.text.LCD_SetDirection))
+<P><STRONG><a name="[196]"></a>LCD_SetDirection</STRONG> (Thumb, 188 bytes, Stack size 24 bytes, lcddriver.o(.text.LCD_SetDirection))
 <BR><BR>[Stack]<UL><LI>Max Depth = 56<LI>Call Chain = LCD_SetDirection &rArr; HAL_SPI_Transmit
 </UL>
-<BR>[Calls]<UL><LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
-<LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
+<BR>[Calls]<UL><LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 </UL>
 <BR>[Called By]<UL><LI><a href="#[a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
 </UL>
 
-<P><STRONG><a name="[197]"></a>LCD_UpdateFrameAsync</STRONG> (Thumb, 374 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_UpdateFrameAsync))
+<P><STRONG><a name="[197]"></a>LCD_UpdateFrameAsync</STRONG> (Thumb, 382 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_UpdateFrameAsync))
 <BR><BR>[Stack]<UL><LI>Max Depth = 80<LI>Call Chain = LCD_UpdateFrameAsync &rArr; HAL_SPI_Transmit_DMA &rArr; HAL_DMA_Start_IT &rArr; DMA_SetConfig
 </UL>
-<BR>[Calls]<UL><LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
-<LI><a href="#[17f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit_DMA
+<BR>[Calls]<UL><LI><a href="#[17f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit_DMA
 <LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 </UL>
 <BR>[Called By]<UL><LI><a href="#[a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
@@ -2473,12 +2466,12 @@ Global Symbols
 <BR><BR>[Stack]<UL><LI>Max Depth = 104<LI>Call Chain = MX_GPIO_Init &rArr; HAL_GPIO_Init
 </UL>
 <BR>[Calls]<UL><LI><a href="#[17c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_Init
-<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
+<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
 </UL>
 <BR>[Called By]<UL><LI><a href="#[ec]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
-<P><STRONG><a name="[19e]"></a>MX_SPI5_Init</STRONG> (Thumb, 102 bytes, Stack size 8 bytes, spi.o(.text.MX_SPI5_Init))
+<P><STRONG><a name="[19e]"></a>MX_SPI5_Init</STRONG> (Thumb, 96 bytes, Stack size 8 bytes, spi.o(.text.MX_SPI5_Init))
 <BR><BR>[Stack]<UL><LI>Max Depth = 352 + Unknown Stack Size
 <LI>Call Chain = MX_SPI5_Init &rArr; HAL_SPI_Init &rArr; HAL_SPI_MspInit &rArr; HAL_RCCEx_PeriphCLKConfig &rArr; RCCEx_PLL3_Config
 </UL>
@@ -2608,14 +2601,14 @@ Global Symbols
 <LI>Call Chain = StartLCDTask &rArr; LCD_Clear &rArr; LCD_FillArea &rArr; LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
 <BR>[Calls]<UL><LI><a href="#[1b2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;osDelay
-<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
+<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
 <LI><a href="#[128]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_memclr4
 <LI><a href="#[156]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;FB_DrawStringF
 <LI><a href="#[197]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_UpdateFrameAsync
 <LI><a href="#[154]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;FB_DrawString
 <LI><a href="#[191]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Clear
 <LI><a href="#[196]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetDirection
-<LI><a href="#[195]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
+<LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> freertos.o(.text.MX_FREERTOS_Init)
 </UL>
@@ -3750,11 +3743,10 @@ Local Symbols
 <BR><BR>[Called By]<UL><LI><a href="#[1e3]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;xPortStartScheduler
 </UL>
 
-<P><STRONG><a name="[193]"></a>LCD_SetAddressWindow</STRONG> (Thumb, 282 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_SetAddressWindow))
+<P><STRONG><a name="[193]"></a>LCD_SetAddressWindow</STRONG> (Thumb, 288 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_SetAddressWindow))
 <BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
-<BR>[Calls]<UL><LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GPIO_WritePin
-<LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
+<BR>[Calls]<UL><LI><a href="#[17e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 </UL>
 <BR>[Called By]<UL><LI><a href="#[192]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillArea
 </UL>

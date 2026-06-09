@@ -65,7 +65,7 @@ const osThreadAttr_t FusionTask_attributes = {
 osThreadId_t LCDHandle;
 const osThreadAttr_t LCD_attributes = {
   .name = "LCD",
-  .stack_size = 128 * 4,
+  .stack_size = 1024 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for imuDataQueue */

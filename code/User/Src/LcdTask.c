@@ -112,10 +112,20 @@ void StartLCDTask(void* argument) {
     LCD_SetDirection(&g_lcd, LCD_DIR_VERTICAL);  // TEST: 竖屏，与 HUD 布局匹配
     LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
 
-    // 背光开启（BL 引脚）
+    // 背光开启
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    // ===== TEST: 色彩条验证 LCD 硬件 =====
+    // ===== DIAG: 阻塞填充全屏红→绿→蓝，验证基础 SPI 像素写入 =====
+    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_RED);
+    osDelay(2000);
+
+    // ===== DIAG: 再填充绿色 =====
+    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_GREEN);
+    osDelay(2000);
+
+    // ===== DIAG: 再填充蓝色 =====
+    LCD_FillArea(&g_lcd, 0, 0, g_lcd.width - 1, g_lcd.height - 1, LCD_COLOR_BLUE);
+    osDelay(2000);
     memset(g_frame_buffer, 0, LCD_FRAME_BYTES);
     FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,   0, 0, 48, 280, LCD_COLOR_RED);
     FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  48, 0, 48, 280, LCD_COLOR_GREEN);
