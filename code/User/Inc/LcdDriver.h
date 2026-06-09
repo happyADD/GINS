@@ -86,7 +86,7 @@ void LCD_DMA_TxCpltCallback(SPI_HandleTypeDef* hspi);
 static inline void FB_SetPixel(uint8_t* fb, uint16_t w, uint16_t h,
                                 uint16_t x, uint16_t y, uint16_t color) {
     if (x >= w || y >= h) return;
-    uint32_t idx = ((uint32_t)y * w + (w - 1 - x)) * 2;
+    uint32_t idx = ((uint32_t)y * w + x) * 2;
     fb[idx]     = (uint8_t)(color >> 8);
     fb[idx + 1] = (uint8_t)(color & 0xFF);
 }
@@ -100,8 +100,8 @@ static inline void FB_FillRect(uint8_t* fb, uint16_t w, uint16_t h,
     uint8_t hi = (uint8_t)(color >> 8);
     uint8_t lo = (uint8_t)(color & 0xFF);
     for (uint16_t row = y; row < y + rh; row++) {
-        for (uint16_t col = 0; col < rw; col++) {
-            uint32_t idx = ((uint32_t)row * w + (w - 1 - (x + col))) * 2;
+        for (uint16_t col = x; col < x + rw; col++) {
+            uint32_t idx = ((uint32_t)row * w + col) * 2;
             fb[idx] = hi; fb[idx + 1] = lo;
         }
     }
