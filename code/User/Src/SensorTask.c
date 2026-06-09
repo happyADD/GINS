@@ -202,7 +202,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
         static uint8_t CK1 = 0, CK2 = 0;
         static uint16_t receiveCnt = 0;
         static uint8_t isFindHead = 0;
-        static uint8_t frameLen = 0; // ✅ 记录整帧长度
+        static uint8_t frameLen = 0;
         static uint8_t temp = 0;
 
         if (!isReceiveCplt)

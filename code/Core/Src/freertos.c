@@ -58,7 +58,7 @@ const osThreadAttr_t Sensor_attributes = {
 osThreadId_t FusionTaskHandle;
 const osThreadAttr_t FusionTask_attributes = {
   .name = "FusionTask",
-  .stack_size = 512 * 4,
+  .stack_size = 2048 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
 /* Definitions for imuDataQueue */
