@@ -1,6 +1,6 @@
 #pragma once
 #include "UniTypedef.h"
-#include "Navigation/types.hpp"
+#include "types.hpp"
 
 /// ImuMsg_t（H30 原始）→ ImuSample（算法 RFU, deg/s + m/s²）
 inline void ImuToSample(const ImuMsg_t& src, ImuSample& dst) {

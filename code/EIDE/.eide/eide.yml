@@ -113,6 +113,7 @@ targets:
         - ../MDK-ARM/RTE/_code
         - ../User/Inc
         - ../Navigation
+        - ../Math
         - ../Math/Eigen
       libList:
         - ../Math/Eigen
