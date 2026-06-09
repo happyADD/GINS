@@ -2,13 +2,16 @@
 #include "task.h"
 #include "cmsis_os.h"
 #include "spi.h"
-#include "stm32h7xx_hal_spi.h"
-#include <string.h>
 
-// ============================================================================
-// 全局共享数据（导航任务 → LCD 任务单向写入）
-// ============================================================================
-NavDisplayData_t g_nav_display = {0};
+// ===== TEST: 静态演示数据 =====
+NavDisplayData_t g_nav_display = {
+    .roll = 2.5f, .pitch = -1.2f, .yaw = 128.6f,
+    .latitude = 31.4140, .longitude = 121.4730,
+    .altitude = 15.2f,
+    .ve = 0.3f, .vn = 1.2f, .vu = -0.1f,
+    .std_att = 0.0012f, .std_pos = 2.5f,
+    .gps_valid = 1, .imu_rate = 100, .pps_count = 42,
+};
 extern osSemaphoreId_t LcdSemHandleHandle;
 
 // ============================================================================
@@ -106,34 +109,33 @@ void StartLCDTask(void* argument) {
 
     // 初始化屏幕硬件
     LCD_Init(&g_lcd, &hspi5);
-    LCD_SetDirection(&g_lcd, LCD_DIR_HORIZONTAL);
+    LCD_SetDirection(&g_lcd, LCD_DIR_VERTICAL);  // TEST: 竖屏，与 HUD 布局匹配
     LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
 
     // 背光开启（BL 引脚）
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    // 首帧：绘制启动画面
+    // ===== TEST: 色彩条验证 LCD 硬件 =====
     memset(g_frame_buffer, 0, LCD_FRAME_BYTES);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,
-                  30, 110, "GNSS-IMU", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
-    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,
-                  30, 140, "Booting...", LCD_COLOR_GRAY, LCD_COLOR_BLACK, 16);
+    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,   0, 0, 48, 280, LCD_COLOR_RED);
+    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  48, 0, 48, 280, LCD_COLOR_GREEN);
+    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  96, 0, 48, 280, LCD_COLOR_BLUE);
+    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 144, 0, 48, 280, LCD_COLOR_YELLOW);
+    FB_FillRect(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 192, 0, 48, 280, LCD_COLOR_CYAN);
+    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H,  4, 125, "RED",   LCD_COLOR_BLACK, LCD_COLOR_RED,    16);
+    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 52, 125, "GREEN",  LCD_COLOR_BLACK, LCD_COLOR_GREEN,  16);
+    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 100,125, "BLUE",   LCD_COLOR_WHITE, LCD_COLOR_BLUE,   16);
+    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 148,125, "YELLOW", LCD_COLOR_BLACK, LCD_COLOR_YELLOW, 16);
+    FB_DrawString(g_frame_buffer, LCD_FRAME_W, LCD_FRAME_H, 196,125, "CYAN",   LCD_COLOR_BLACK, LCD_COLOR_CYAN,   16);
     LCD_UpdateFrameAsync(&g_lcd, g_frame_buffer);
+    osDelay(2000);  // 停留 2 秒
 
+    // ===== TEST: HUD 界面 =====
     for (;;) {
-        // 等待导航任务发出的刷新信号量（阻塞直到被唤醒）
-        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
-
-        // 若上一次 DMA 传输仍未完成，丢弃本次请求（丢帧策略）
-        if (g_lcd.is_busy) {
-            continue;
-        }
-
-        // 将导航数据渲染到帧缓冲
+        if (g_lcd.is_busy) { osDelay(10); continue; }
         RenderNavDisplay(g_frame_buffer, &g_nav_display);
-
-        // 非阻塞 DMA 全屏刷新
         LCD_UpdateFrameAsync(&g_lcd, g_frame_buffer);
+        osDelay(500);
     }
 }
 
