@@ -88,11 +88,6 @@ virtualFolder:
         - path: ../User/Src/LcdDriver.c
         - path: ../User/Src/LcdFont.c
       folders: []
-    - name: MathSupport
-      files:
-        - path: ../Math/eigen_api.h
-        - path: ../Math/eigen_api.cpp
-      folders: []
 dependenceList: []
 outDir: build
 miscInfo:
