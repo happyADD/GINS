@@ -64,7 +64,7 @@ hspi5.Init.NSSPMode          = SPI_NSS_PULSE_DISABLE;
 | 信号量 | `osSemaphoreNew(2, 1, ...)` — 计数信号量，初值 1（验证用，对接导航后改为 0） |
 | 堆 | `configTOTAL_HEAP_SIZE = 262144` (256KB) |
 
-> 堆从 512KB 降至 256KB，释放 AXI SRAM 空间给帧缓冲。
+
 
 ## 6. 内存布局
 
