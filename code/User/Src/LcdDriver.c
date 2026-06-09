@@ -216,45 +216,37 @@ void LCD_ShowChar(LcdHandle_t* lcd, uint16_t x, uint16_t y, char ch,
     if (x >= lcd->width || y >= lcd->height) return;
     if (ch < ' ' || ch > '~') return;
 
-    uint8_t  csize, rows_per_col;
-    const unsigned char* font;
+    uint8_t  bytes_per_char, char_w;
+    const unsigned char* table;
 
     if (size == 16) {
-        font = (const unsigned char*)ascii_1608;
-        csize = 16; rows_per_col = 2;
+        table = ASCII_1608_Table;  bytes_per_char = 16;  char_w = 8;
     } else if (size == 24) {
-        font = (const unsigned char*)ascii_2412;
-        csize = 36; rows_per_col = 3;
+        table = ASCII_2412_Table;  bytes_per_char = 48;  char_w = 12;
     } else {
         return;
     }
 
-    uint16_t offset = (uint16_t)(ch - ' ') * csize;
-    uint8_t  char_w = csize / rows_per_col;
-
     if (x + char_w > lcd->width || y + size > lcd->height) return;
 
-    // 一次性设置整个字符的地址窗口
+    uint16_t offset = (uint16_t)(ch - ' ') * bytes_per_char;
+    uint8_t  row_bytes = bytes_per_char / size;  // 每行字节数
+
     LCD_SetAddressWindow(x, y, x + char_w - 1, y + size - 1);
 
-    // 在栈上构建行缓冲区，行优先逐行发送
-    uint8_t  row_buf[48];   // max char_w * 2 ≤ 24*2 = 48 bytes
-    uint16_t row_pixels = char_w;
-
+    // 行优先逐行发送
+    uint8_t row_buf[48];
     for (uint8_t row = 0; row < size; row++) {
-        uint8_t byte_in_col = row / 8;          // 当前行在第几个字节内
-        uint8_t bit_in_byte = 7 - (row % 8);    // 当前行对应字节的哪一位
-
         for (uint8_t col = 0; col < char_w; col++) {
-            uint16_t byte_idx = offset + (uint16_t)col * rows_per_col + byte_in_col;
-            uint8_t  pixel    = (font[byte_idx] >> bit_in_byte) & 0x01;
+            uint16_t byte_idx = offset + (uint16_t)row * row_bytes + (col / 8);
+            uint8_t  bit_idx  = 7 - (col & 7);
+            uint8_t  pixel    = (table[byte_idx] >> bit_idx) & 0x01;
             uint16_t color    = pixel ? fg : bg;
             row_buf[col * 2]     = (uint8_t)(color >> 8);
             row_buf[col * 2 + 1] = (uint8_t)(color & 0xFF);
         }
-
         DC_Data();
-        HAL_SPI_Transmit(lcd->hspi, row_buf, row_pixels * 2, HAL_MAX_DELAY);
+        HAL_SPI_Transmit(lcd->hspi, row_buf, char_w * 2, HAL_MAX_DELAY);
     }
 }
 
@@ -327,34 +319,26 @@ void FB_DrawChar(uint8_t* fb, uint16_t fw, uint16_t fh,
     if (x >= fw || y >= fh) return;
     if (ch < ' ' || ch > '~') return;
 
-    uint8_t  csize, rows_per_col;
-    const unsigned char* font;
+    uint8_t  bytes_per_char, char_w;
+    const unsigned char* table;
 
     if (size == 16) {
-        font = (const unsigned char*)ascii_1608;
-        csize = 16; rows_per_col = 2;
+        table = ASCII_1608_Table;  bytes_per_char = 16;  char_w = 8;
     } else if (size == 24) {
-        font = (const unsigned char*)ascii_2412;
-        csize = 36; rows_per_col = 3;
+        table = ASCII_2412_Table;  bytes_per_char = 48;  char_w = 12;
     } else {
         return;
     }
 
-    uint16_t offset = (uint16_t)(ch - ' ') * csize;
-    uint8_t  char_w = csize / rows_per_col;
-    uint16_t y0 = y;
-    uint16_t x_cur = x;
+    uint16_t offset = (uint16_t)(ch - ' ') * bytes_per_char;
+    uint8_t  row_bytes = bytes_per_char / size;
 
-    for (uint8_t col = 0; col < char_w; col++) {
-        for (uint8_t row_byte = 0; row_byte < rows_per_col; row_byte++) {
-            uint8_t byte_idx = (uint8_t)(offset + col * rows_per_col + row_byte);
-            uint8_t bits = font[byte_idx];
-            for (uint8_t bit = 0; bit < 8; bit++) {
-                FB_SetPixel(fb, fw, fh, x_cur, y, (bits & 0x80) ? fg : bg);
-                bits <<= 1; y++;
-                if (y - y0 >= size) { y = y0; x_cur++; break; }
-            }
-            if (x_cur >= fw) return;
+    for (uint8_t row = 0; row < size; row++) {
+        for (uint8_t col = 0; col < char_w; col++) {
+            uint16_t byte_idx = offset + (uint16_t)row * row_bytes + (col / 8);
+            uint8_t  bit_idx  = 7 - (col & 7);
+            uint8_t  pixel    = (table[byte_idx] >> bit_idx) & 0x01;
+            FB_SetPixel(fb, fw, fh, x + col, y + row, pixel ? fg : bg);
         }
     }
 }

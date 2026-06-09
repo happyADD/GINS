@@ -115,12 +115,14 @@ void StartLCDTask(void* argument) {
     // 背光开启
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    // ===== TEST: 黑底 + 彩色文字 =====
+    // ===== TEST: 黑底 + 白框 + 文字，验证基础显示 =====
     LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
-    LCD_ShowString(&g_lcd, 30,  80, "GINS",    LCD_COLOR_GREEN, LCD_COLOR_BLACK, 24);
-    LCD_ShowString(&g_lcd, 30, 110, "LCD OK",  LCD_COLOR_CYAN,  LCD_COLOR_BLACK, 24);
+    LCD_FillArea(&g_lcd, 50, 50, 189, 189, LCD_COLOR_WHITE);    // 白框
+    LCD_FillArea(&g_lcd, 52, 52, 187, 187, LCD_COLOR_BLACK);    // 黑心
+    LCD_ShowString(&g_lcd, 60, 100, "TEST",   LCD_COLOR_GREEN, LCD_COLOR_BLACK, 24);
+    LCD_ShowString(&g_lcd, 50, 130, "LCD OK", LCD_COLOR_CYAN,  LCD_COLOR_BLACK, 24);
 
-    for (;;) { osDelay(1000); }
+    for (;;) { osDelay(1000);}
 }
 
 // ============================================================================

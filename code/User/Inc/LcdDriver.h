@@ -7,12 +7,12 @@
 
 // ===== 屏幕物理参数 =====
 #define LCD_WIDTH        240
-#define LCD_HEIGHT       280   // 实测物理 240x240
+#define LCD_HEIGHT       320   // 实测物理 240x320
 #define LCD_PIXEL_SIZE   2     // RGB565
 
 // ===== 帧缓冲尺寸 =====
 #define LCD_FRAME_W      240
-#define LCD_FRAME_H      240
+#define LCD_FRAME_H      320
 #define LCD_FRAME_BYTES  (LCD_FRAME_W * LCD_FRAME_H * LCD_PIXEL_SIZE)
 
 // ===== 常用颜色 =====
