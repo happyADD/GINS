@@ -73,6 +73,8 @@ void StartFusionTask(void *argument)
             g_nav_display.vu = (float)vel(2);
             g_nav_display.std_att = (float)g_nav.std_att_deg();
             g_nav_display.std_pos = (float)g_nav.std_pos_m();
+            g_nav_display.imu_rate = 100;
+            g_nav_display.pps_count = ppsCnt;
             osSemaphoreRelease(LcdSemHandleHandle);
         }
 

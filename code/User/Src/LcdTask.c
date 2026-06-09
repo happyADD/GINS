@@ -19,7 +19,7 @@ static LcdHandle_t g_lcd;
 // 擦除旧值 + 写新值
 static void DrawValue(uint16_t x, uint16_t y, const char* val, uint16_t color, uint8_t size)
 {
-    LCD_FillArea(&g_lcd, x, y, x + VAL_W - 1, y + VAL_H - 1, LCD_COLOR_BLACK);
+    LCD_FillArea(&g_lcd, x, y, x + 50 - 1, y + 24 - 1, LCD_COLOR_BLACK);
     LCD_ShowString(&g_lcd, x, y, val, color, LCD_COLOR_BLACK, size);
 }
 
@@ -39,7 +39,7 @@ static void DrawStaticFrame(void)
     LCD_ShowString(&g_lcd, 8, y,   "Pitch:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
     y += VAL_H;
     LCD_ShowString(&g_lcd, 8, y,   "Yaw:",   LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
-    y += 8;
+    y += VAL_H;
     LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
     y += 10;
 
@@ -48,7 +48,7 @@ static void DrawStaticFrame(void)
     LCD_ShowString(&g_lcd, 8, y, "Lon:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
     y += 24;
     LCD_ShowString(&g_lcd, 8, y, "Alt:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    y += 10;
+    y += 24;
     LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
     y += 10;
 
@@ -73,18 +73,18 @@ static void UpdateHUD(const NavDisplayData_t* d)
     DrawValue(VX_VAL, 104, buf, LCD_COLOR_GREEN, 24);
 
     snprintf(buf, sizeof(buf), "%.7f", d->latitude);
-    DrawValue(60, 122, buf, LCD_COLOR_CYAN, 20);
+    DrawValue(60, 122+20, buf, LCD_COLOR_CYAN, 20);
     snprintf(buf, sizeof(buf), "%.7f", d->longitude);
-    DrawValue(60, 146, buf, LCD_COLOR_CYAN, 20);
+    DrawValue(60, 146+20, buf, LCD_COLOR_CYAN, 20);
     snprintf(buf, sizeof(buf), "%.1f m", d->altitude);
-    DrawValue(60, 170, buf, LCD_COLOR_CYAN, 20);
+    DrawValue(60, 170+20, buf, LCD_COLOR_CYAN, 20);
 
     snprintf(buf, sizeof(buf), "%+6.3f", d->ve);
-    DrawValue(VX_VAL2, 190, buf, LCD_COLOR_YELLOW, 20);
+    DrawValue(VX_VAL2, 190+35, buf, LCD_COLOR_YELLOW, 20);
     snprintf(buf, sizeof(buf), "%+6.3f", d->vn);
-    DrawValue(VX_VN_VAL, 190, buf, LCD_COLOR_YELLOW, 20);
+    DrawValue(VX_VN_VAL, 190+35, buf, LCD_COLOR_YELLOW, 20);
     snprintf(buf, sizeof(buf), "%+6.3f", d->vu);
-    DrawValue(VX_VAL2, 214, buf, LCD_COLOR_YELLOW, 20);
+    DrawValue(VX_VAL2, 214+35, buf, LCD_COLOR_YELLOW, 20);
 
     LCD_FillArea(&g_lcd, 0, h - 44, w - 1, h - 16, LCD_COLOR_BLACK);
     snprintf(buf, sizeof(buf), "GPS:%s  IMU:%uHz  PPS:%u",
