@@ -40,13 +40,18 @@ static void LCD_WriteDataBulk(const uint8_t* data, uint32_t len) {
 // 设置显示视窗
 // ============================================================================
 static void LCD_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
+    uint8_t buf[4];
+    // CASET: 4 参数字节必须在同一 CSX 帧内
     LCD_WriteCmd(0x2A);
-    LCD_WriteData16(x0);
-    LCD_WriteData16(x1);
+    buf[0] = (uint8_t)(x0 >> 8); buf[1] = (uint8_t)(x0 & 0xFF);
+    buf[2] = (uint8_t)(x1 >> 8); buf[3] = (uint8_t)(x1 & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
 
+    // RASET: 4 参数字节必须在同一 CSX 帧内
     LCD_WriteCmd(0x2B);
-    LCD_WriteData16(y0);
-    LCD_WriteData16(y1);
+    buf[0] = (uint8_t)(y0 >> 8); buf[1] = (uint8_t)(y0 & 0xFF);
+    buf[2] = (uint8_t)(y1 >> 8); buf[3] = (uint8_t)(y1 & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
 
     LCD_WriteCmd(0x2C);
 }
@@ -273,13 +278,18 @@ void LCD_UpdateFrameAsync(LcdHandle_t* lcd, const uint8_t* frame_buffer) {
 
     uint32_t total_bytes = (uint32_t)lcd->width * lcd->height * LCD_PIXEL_SIZE;
 
-    // 设置全屏视窗
+    // 设置全屏视窗（所有参数必须合并到一个 CSX 帧内）
+    uint8_t buf[4];
     LCD_WriteCmd(0x2A);
-    LCD_WriteData16(0);
-    LCD_WriteData16(lcd->width - 1);
+    buf[0] = 0; buf[1] = 0;
+    buf[2] = (uint8_t)((lcd->width - 1) >> 8);
+    buf[3] = (uint8_t)((lcd->width - 1) & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
     LCD_WriteCmd(0x2B);
-    LCD_WriteData16(0);
-    LCD_WriteData16(lcd->height - 1);
+    buf[0] = 0; buf[1] = 0;
+    buf[2] = (uint8_t)((lcd->height - 1) >> 8);
+    buf[3] = (uint8_t)((lcd->height - 1) & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
     LCD_WriteCmd(0x2C);
 
     // DC=1, 硬件 NSS 将在 HAL_SPI_Transmit_DMA 内自动拉低

@@ -3,7 +3,7 @@
 <title>Static Call Graph - [code\code.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image code\code.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 18:33:28 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 6230001: Last Updated: Tue Jun  9 18:39:36 2026
 <BR><P>
 <H3>Maximum Stack Usage =        568 bytes + Unknown(Functions without stacksize, Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -2233,9 +2233,9 @@ Global Symbols
 <BR>[Calls]<UL><LI><a href="#[158]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GetTick
 <LI><a href="#[173]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SPI_CloseTransfer
 </UL>
-<BR>[Called By]<UL><LI><a href="#[192]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillArea
-<LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
+<BR>[Called By]<UL><LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
 <LI><a href="#[197]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_UpdateFrameAsync
+<LI><a href="#[192]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillArea
 <LI><a href="#[196]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetDirection
 <LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
 </UL>
@@ -2414,6 +2414,7 @@ Global Symbols
 <LI><a href="#[193]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetAddressWindow
 </UL>
 <BR>[Called By]<UL><LI><a href="#[191]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Clear
+<LI><a href="#[a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;StartLCDTask
 </UL>
 
 <P><STRONG><a name="[194]"></a>LCD_Init</STRONG> (Thumb, 1258 bytes, Stack size 40 bytes, lcddriver.o(.text.LCD_Init))
@@ -2596,7 +2597,7 @@ Global Symbols
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> freertos.o(.text.MX_FREERTOS_Init)
 </UL>
-<P><STRONG><a name="[a6]"></a>StartLCDTask</STRONG> (Thumb, 1340 bytes, Stack size 56 bytes, lcdtask.o(.text.StartLCDTask))
+<P><STRONG><a name="[a6]"></a>StartLCDTask</STRONG> (Thumb, 1464 bytes, Stack size 56 bytes, lcdtask.o(.text.StartLCDTask))
 <BR><BR>[Stack]<UL><LI>Max Depth = 568 + Unknown Stack Size
 <LI>Call Chain = StartLCDTask &rArr; LCD_Clear &rArr; LCD_FillArea &rArr; LCD_SetAddressWindow &rArr; HAL_SPI_Transmit
 </UL>
@@ -2606,6 +2607,7 @@ Global Symbols
 <LI><a href="#[156]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;FB_DrawStringF
 <LI><a href="#[197]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_UpdateFrameAsync
 <LI><a href="#[154]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;FB_DrawString
+<LI><a href="#[192]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_FillArea
 <LI><a href="#[191]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Clear
 <LI><a href="#[196]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_SetDirection
 <LI><a href="#[194]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;LCD_Init
