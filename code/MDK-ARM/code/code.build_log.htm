@@ -22,16 +22,36 @@ Dialog DLL:      TCM.DLL V1.56.6.0
  
 <h2>Project:</h2>
 F:\DeskTop\Project GNSS-IMU\GINS\code\MDK-ARM\code.uvprojx
-Project File Date:  05/18/2026
+Project File Date:  06/18/2026
 
 <h2>Output:</h2>
 *** Using Compiler 'V6.23', folder: 'F:\Software\Keil\Core\ARM\ARMCLANG\Bin'
 Build target 'code'
-compiling SensorTask.c...
-linking...
-Program Size: Code=33668 RO-data=852 RW-data=36 ZI-data=44972  
-FromELF: creating hex file...
-"code\code.axf" - 0 Error(s), 0 Warning(s).
+armclang: error: no such file or directory: '../User/Src/LcdDriver.c'
+armclang: error: no input files
+compiling LcdDriver.c...
+armclang: error: no such file or directory: '../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi_ex.c'
+armclang: error: no input files
+compiling stm32h7xx_hal_spi_ex.c...
+armclang: error: no such file or directory: '../Core/Src/spi.c'
+armclang: error: no input files
+compiling spi.c...
+armclang: error: no such file or directory: '../Core/Src/dma.c'
+armclang: error: no input files
+compiling dma.c...
+armclang: error: no such file or directory: '../User/Src/LcdFont.c'
+armclang: error: no input files
+compiling LcdFont.c...
+armclang: error: no such file or directory: '../User/Src/FusionTask.cpp'
+armclang: error: no input files
+compiling FusionTask.cpp...
+armclang: error: no such file or directory: '../User/Src/LcdTask.c'
+armclang: error: no input files
+compiling LcdTask.c...
+armclang: error: no such file or directory: '../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi.c'
+armclang: error: no input files
+compiling stm32h7xx_hal_spi.c...
+"code\code.axf" - 16 Error(s), 0 Warning(s).
 
 <h2>Software Packages used:</h2>
 
@@ -54,6 +74,7 @@ Package Vendor: Keil
 
    * Component: ARM::CMSIS:CORE@6.1.0
       Include file:  CMSIS/Core/Include/tz_context.h
+Target not created.
 Build Time Elapsed:  00:00:01
 </pre>
 </body>
