@@ -58,14 +58,14 @@ const osThreadAttr_t Sensor_attributes = {
 osThreadId_t FusionTaskHandle;
 const osThreadAttr_t FusionTask_attributes = {
   .name = "FusionTask",
-  .stack_size = 8192 * 4,
+  .stack_size = 2048 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
 /* Definitions for LCD */
 osThreadId_t LCDHandle;
 const osThreadAttr_t LCD_attributes = {
   .name = "LCD",
-  .stack_size = 1024 * 4,
+  .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for imuDataQueue */
@@ -111,7 +111,7 @@ void MX_FREERTOS_Init(void) {
 
   /* Create the semaphores(s) */
   /* creation of LcdSemHandle */
-  LcdSemHandleHandle = osSemaphoreNew(2, 0, &LcdSemHandle_attributes);
+  LcdSemHandleHandle = osSemaphoreNew(1, 1, &LcdSemHandle_attributes);
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */
@@ -126,7 +126,7 @@ void MX_FREERTOS_Init(void) {
   imuDataQueueHandle = osMessageQueueNew (16, 80, &imuDataQueue_attributes);
 
   /* creation of GNSSDataQueue */
-  GNSSDataQueueHandle = osMessageQueueNew (16, 24, &GNSSDataQueue_attributes);
+  GNSSDataQueueHandle = osMessageQueueNew (16, 64, &GNSSDataQueue_attributes);
 
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
