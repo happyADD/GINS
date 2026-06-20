@@ -64,20 +64,31 @@ public:
 private:
     ErrorState    err_;
     FilterConfig  config_;
+    /* 预分配矩阵缓冲区 — 避免 ProcessImu 100Hz 路径上的栈分配 (≈12 KB → .bss) */
+    Matrix18d                     scratch_F_;     // 2592 B  BuildFInto 输出 + DiscretizePhi 输入
+    Matrix18d                     scratch_Phi_;   // 2592 B  DiscretizePhi 输出
+    Matrix18d                     scratch_ident_; // 2592 B  Discretize* 的 I 矩阵
+    Matrix18d                     scratch_F2_;    // 2592 B  DiscretizeGamma 的 F² 临时量
+    Eigen::Matrix<double, 18, 9>  scratch_G_;     // 1296 B  BuildGInto 输出 → DiscretizeGamma 重用作 Gamma 输出
 
 public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {
         double T_D = config_.discrete_period;
-        auto F = BuildF(nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
-        auto G = BuildG(nav.roll, nav.pitch, nav.yaw);
-        auto Phi   = DiscretizePhi(F, T_D);
-        auto Gamma = DiscretizeGamma(F, G, T_D);
-        auto W9    = BuildProcessNoiseW9(config_, T_D);
+
+        BuildFInto(scratch_F_, nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
+        BuildGInto(scratch_G_, nav.roll, nav.pitch, nav.yaw);
+
+        DiscretizePhi(scratch_Phi_, scratch_F_, T_D, scratch_ident_);
+        DiscretizeGamma(scratch_G_, scratch_F_, scratch_G_, T_D, scratch_ident_, scratch_F2_);
+
+        auto W9 = BuildProcessNoiseW9(config_, T_D);
         Eigen::Matrix<double, 9, 9> Q;
         Q.setZero();
         for (int i = 0; i < 9; ++i) Q(i,i) = W9(i) * W9(i);
-        err_.x = Phi * err_.x;
-        err_.P = Phi * err_.P * Phi.transpose() + Gamma * Q * Gamma.transpose();
+
+        err_.x = scratch_Phi_ * err_.x;
+        err_.P = scratch_Phi_ * err_.P * scratch_Phi_.transpose()
+               + scratch_G_ * Q * scratch_G_.transpose();
     }
 
 private:

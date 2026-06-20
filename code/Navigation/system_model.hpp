@@ -70,32 +70,34 @@ inline Eigen::Matrix<double, 9, 9> BuildFm(const FilterConfig& cfg) noexcept {
     return FM;
 }
 
-inline Matrix18d BuildF(const NavigationState& nav, const Vector3d& Fn_proj,
+inline void BuildFInto(Matrix18d& F, const NavigationState& nav, const Vector3d& Fn_proj,
                         Degree roll, Degree pitch, Degree yaw, const FilterConfig& cfg) noexcept {
-    Matrix18d F = Matrix18d::Zero();
+    F.setZero();
     F.block<9,9>(0,0) = BuildFn(nav, Fn_proj);
     F.block<9,9>(0,9) = BuildFs(roll, pitch, yaw);
     F.block<9,9>(9,9) = BuildFm(cfg);
-    return F;
 }
 
-inline Eigen::Matrix<double, 18, 9> BuildG(Degree roll, Degree pitch, Degree yaw) noexcept {
+inline void BuildGInto(Eigen::Matrix<double, 18, 9>& G, Degree roll, Degree pitch, Degree yaw) noexcept {
     Matrix3d CnbT = EulerToDcmNb(roll, pitch, yaw).transpose();
-    Eigen::Matrix<double, 18, 9> G = Eigen::Matrix<double, 18, 9>::Zero();
+    G.setZero();
     G.block<3,3>(0,0) = CnbT;
     G.block<3,3>(9,3) = Matrix3d::Identity();
     G.block<3,3>(15,6) = Matrix3d::Identity();
-    return G;
 }
 
-inline Matrix18d DiscretizePhi(const Matrix18d& F, Second T_D) noexcept {
-    Matrix18d I = Matrix18d::Identity();
-    return I + F * T_D + 0.5 * F * F * T_D * T_D;
+inline void DiscretizePhi(Matrix18d& Phi_out, const Matrix18d& F, Second T_D,
+                           Matrix18d& I_scratch) noexcept {
+    I_scratch.setIdentity();
+    Phi_out = I_scratch + F * T_D + 0.5 * F * F * T_D * T_D;
 }
 
-inline Eigen::Matrix<double, 18, 9> DiscretizeGamma(const Matrix18d& F, const Eigen::Matrix<double, 18, 9>& G, Second T_D) noexcept {
-    Matrix18d I = Matrix18d::Identity();
-    return (I + 0.5 * F * T_D + 1.0/6.0 * F * F * T_D * T_D) * G * T_D;
+inline void DiscretizeGamma(Eigen::Matrix<double, 18, 9>& Gamma_out,
+                             const Matrix18d& F, const Eigen::Matrix<double, 18, 9>& G,
+                             Second T_D, Matrix18d& I_scratch, Matrix18d& F2_scratch) noexcept {
+    I_scratch.setIdentity();
+    F2_scratch = F * F;
+    Gamma_out = (I_scratch + 0.5 * F * T_D + 1.0/6.0 * F2_scratch * T_D * T_D) * G * T_D;
 }
 
 inline Vector18d BuildProcessNoiseW9(const FilterConfig& cfg, Second T_D) noexcept {
