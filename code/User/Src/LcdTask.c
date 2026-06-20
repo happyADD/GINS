@@ -176,34 +176,28 @@ void StartLCDTask(void *argument) {
     /* [5] 背光最后打开 — 用户看不到任何花屏/闪屏 */
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    /* ============ 阶段 2: 静态测试显示（验证用） ============ */
+    /* ============ 阶段 2: 动态 HUD 刷新循环 ============ */
+
     for (;;) {
-        LCD_Clear(COLOR_BLACK);
+        /* 阻塞等待 FusionTask 释放信号量 */
+        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
 
-        /* 基本字符集 */
-        LCD_ShowString(20, 10, "LCD038 TEST",             COLOR_CYAN,   COLOR_BLACK, 24);
-        LCD_ShowString(10, 50, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", COLOR_GREEN, COLOR_BLACK, 16);
-        LCD_ShowString(10, 75, "abcdefghijklmnopqrstuvwxyz", COLOR_GREEN, COLOR_BLACK, 16);
-        LCD_ShowString(10, 100, "0123456789 !@#$%^&*()",    COLOR_YELLOW, COLOR_BLACK, 16);
+        /* 内存屏障 — 确保读到 FusionTask 写入的最新 g_nav_display 值 */
+        __DMB();
 
-        /* 数字量 — 使用 LCD_Printf */
-        LCD_Printf(10, 140, COLOR_WHITE, COLOR_BLACK, 20,
-                   "Tick: %lu", (unsigned long)osKernelGetTickCount());
-
-        LCD_Printf(10, 175, COLOR_CYAN, COLOR_BLACK, 16,
-                   "Pitch:%+7.2f  Yaw:%+7.2f", 12.34f, 56.78f);
-
-        LCD_Printf(10, 205, COLOR_YELLOW, COLOR_BLACK, 16,
-                   "GPS:OK  Sats:%2u  PPS:%lu",
-                   12, (unsigned long)(osKernelGetTickCount() / 1000));
-
-        /* 大字 24 号字体额外验证 */
-        LCD_ShowString(10, 240, "Size 24: 456.78", COLOR_RED, COLOR_BLACK, 24);
-
-        if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
-            printf("[LCD] DMA error\n");
+        /* 状态门控：硬件错误跳过渲染，WARN/OK 允许 */
+        if (LCD_GetState() == LCD_ERR_HW) {
+            continue;
         }
 
-        osDelay(2000);
+        /* 渲染到帧缓冲（纯 RAM 操作，不触发 SPI） */
+        UpdateHUD(&g_nav_display);
+
+        /* 唯一 SPI DMA 入口 — 将帧缓冲发送到 ST7789 */
+        if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
+            printf("[LCD] Flush DMA error\n");
+        }
+
+        /* 等待 DMA 完成通知（可选，当前使用阻塞 SPI 无需等待） */
     }
 }
