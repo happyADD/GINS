@@ -82,29 +82,29 @@ static void UpdateHUD(const NavDisplayData_t *d) {
 
     /* 位置 */
     snprintf(buf, sizeof(buf), "%.7f", d->latitude);
-    LCD_FillArea(VX_POS, 142, VX_POS + 139, 182 + 19, COLOR_BLACK);
+    LCD_FillArea(VX_POS, 142, VX_POS + 139, 142 + 19, COLOR_BLACK);
     LCD_ShowString(VX_POS, 142, buf, COLOR_CYAN, COLOR_BLACK, 20);
 
     snprintf(buf, sizeof(buf), "%.7f", d->longitude);
-    LCD_FillArea(VX_POS, 206, VX_POS + 139, 206 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_POS, 206, buf, COLOR_CYAN, COLOR_BLACK, 20);
+    LCD_FillArea(VX_POS, 166, VX_POS + 139, 166 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 166, buf, COLOR_CYAN, COLOR_BLACK, 20);
 
     snprintf(buf, sizeof(buf), "%.1f m", d->altitude);
-    LCD_FillArea(VX_POS, 230, VX_POS + 139, 230 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_POS, 230, buf, COLOR_CYAN, COLOR_BLACK, 20);
+    LCD_FillArea(VX_POS, 190, VX_POS + 139, 190 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 190, buf, COLOR_CYAN, COLOR_BLACK, 20);
 
     /* 速度 */
     snprintf(buf, sizeof(buf), "%+6.3f", d->ve);
-    LCD_FillArea(VX_VAL2, 270, VX_VAL2 + 95, 270 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_VAL2, 270, buf, COLOR_YELLOW, COLOR_BLACK, 20);
+    LCD_FillArea(VX_VAL2, 220, VX_VAL2 + 45, 220 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VAL2, 220, buf, COLOR_YELLOW, COLOR_BLACK, 20);
 
     snprintf(buf, sizeof(buf), "%+6.3f", d->vn);
-    LCD_FillArea(VX_VN, 270, VX_VN + 95, 270 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_VN, 270, buf, COLOR_YELLOW, COLOR_BLACK, 20);
+    LCD_FillArea(VX_VN, 220, VX_VN + 95, 220 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VN, 220, buf, COLOR_YELLOW, COLOR_BLACK, 20);
 
     snprintf(buf, sizeof(buf), "%+6.3f", d->vu);
-    LCD_FillArea(VX_VAL2, 294, VX_VAL2 + 95, 294 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_VAL2, 294, buf, COLOR_YELLOW, COLOR_BLACK, 20);
+    LCD_FillArea(VX_VAL2, 244, VX_VAL2 + 95, 244 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VAL2, 244, buf, COLOR_YELLOW, COLOR_BLACK, 20);
 
     /* 状态栏 */
     LCD_FillArea(0, LCD_HEIGHT - 44, LCD_WIDTH - 1, LCD_HEIGHT - 1, COLOR_BLACK);
