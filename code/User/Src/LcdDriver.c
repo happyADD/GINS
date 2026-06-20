@@ -122,6 +122,8 @@ LCD_Status_t LCD_Init(void) {
     g_lcd_err_step = 0;
     int had_retry = 0;
 
+    NSS_Low();  /* 软件 NSS：保持 CS 低电平，ST7789 才能接收命令 */
+
     /* --- [1] 等待 ST7789 上电就绪 --- */
     /* PWRON_DELAY handled by caller (LcdTask) */
 
@@ -129,6 +131,7 @@ LCD_Status_t LCD_Init(void) {
     if (LCD_SendCommand(0x01, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 2;
+        NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
     osDelay(SWRESET_DELAY_MS);
@@ -137,6 +140,7 @@ LCD_Status_t LCD_Init(void) {
     if (LCD_SendCommand(0x11, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 3;
+        NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
     osDelay(SLPOUT_DELAY_MS);
@@ -147,6 +151,7 @@ LCD_Status_t LCD_Init(void) {
         if (LCD_SendCommandData(0x36, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 4;
+            NSS_High();
             return LCD_STATUS_SPI_TIMEOUT;
         }
     }
@@ -157,6 +162,7 @@ LCD_Status_t LCD_Init(void) {
         if (LCD_SendCommandData(0x3A, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 5;
+            NSS_High();
             return LCD_STATUS_SPI_TIMEOUT;
         }
     }
@@ -166,6 +172,7 @@ LCD_Status_t LCD_Init(void) {
         uint8_t _b[] = { __VA_ARGS__ }; \
         if (LCD_SendCommandData(cmd, _b, sizeof(_b), &had_retry) != LCD_STATUS_OK) { \
             g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 6; \
+            NSS_High(); \
             return LCD_STATUS_SPI_TIMEOUT; \
         } \
     } while(0)
@@ -187,17 +194,20 @@ LCD_Status_t LCD_Init(void) {
     if (LCD_SendCommand(0x21, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 7;
+        NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
     if (LCD_SendCommand(0x29, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 7;
+        NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
 
     /* --- [8] 背光由调用者 (LcdTask) 控制 --- */
 
     g_lcd_state = had_retry ? LCD_WARN : LCD_OK;
+    NSS_High();
     return LCD_STATUS_OK;
 }
 
@@ -264,7 +274,7 @@ void LCD_ShowChar(uint16_t x, uint16_t y, char ch,
     for (uint16_t row = 0; row < fh; row++) {
         for (uint16_t col = 0; col < fw; col++) {
             uint16_t byte_idx = offset + row * bytes_per_row + (col / 8);
-            uint8_t  bit_idx  = 7 - (col & 7);
+            uint8_t  bit_idx  = col & 7;           /* LSB-first，匹配旧代码字库顺序 */
             uint8_t  pixel    = (font->pTable[byte_idx] >> bit_idx) & 0x01;
             g_lcd_fb[y + row][x + col] = pixel ? fg : bg;
         }
