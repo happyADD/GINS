@@ -30,7 +30,7 @@
 #define SPI_TIMEOUT_MS     100       // 单次 SPI 发送超时
 #define SPI_RETRY_MAX      3         // 命令重试最大次数
 #define DMA_TIMEOUT_MS     100       // DMA 完成等待超时
-#define DMA_CHUNK_SIZE     65535     // NDTR 16-bit 限制，单次 DMA ≤65535 字节
+#define DMA_CHUNK_SIZE     65534     // 偶数，确保像素边界对齐，单次 SPI ≤65535 字节
 
 /* ========================================================================== */
 /* 初始化时序 (ms)                                                              */

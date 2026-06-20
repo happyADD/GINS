@@ -296,43 +296,78 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
         return LCD_STATUS_INVALID_ARG;
     }
 
-    /* CASET + RASET 设置全屏视窗 */
-    uint8_t buf[4];
-
-    /* CASET: 0x2A */
-    LCD_WriteCmd(0x2A);
-    buf[0] = 0;
-    buf[1] = 0;
-    buf[2] = (uint8_t)((LCD_WIDTH - 1) >> 8);
-    buf[3] = (uint8_t)((LCD_WIDTH - 1) & 0xFF);
-    LCD_WriteDataBulk(buf, 4);
-
-    /* RASET: 0x2B */
-    LCD_WriteCmd(0x2B);
-    buf[0] = 0;
-    buf[1] = 0;
-    buf[2] = (uint8_t)((LCD_HEIGHT - 1) >> 8);
-    buf[3] = (uint8_t)((LCD_HEIGHT - 1) & 0xFF);
-    LCD_WriteDataBulk(buf, 4);
-
-    /* 启动像素写入: 0x2C */
-    LCD_WriteCmd(0x2C);
-    DC_Dat();
-
-    /* 分块阻塞发送 — 不使用 DMA，避免 HardFault */
-    uint8_t *fb_ptr = (uint8_t*)g_lcd_fb;
-    uint32_t remaining = sizeof(g_lcd_fb);
-
-    while (remaining > 0) {
-        uint16_t chunk = (remaining > DMA_CHUNK_SIZE) ? DMA_CHUNK_SIZE : (uint16_t)remaining;
-
-        if (HAL_SPI_Transmit(&hspi5, fb_ptr, chunk, SPI_TIMEOUT_MS) != HAL_OK) {
-            return LCD_STATUS_SPI_TIMEOUT;
+    /* ── 1. 字节序转换：LE → BE（ST7789 期望 MSB 在前） ── */
+    {
+        uint8_t *fb = (uint8_t*)g_lcd_fb;
+        for (uint32_t i = 0; i < sizeof(g_lcd_fb); i += 2) {
+            uint8_t tmp = fb[i];
+            fb[i]       = fb[i + 1];
+            fb[i + 1]   = tmp;
         }
-        fb_ptr   += chunk;
-        remaining -= chunk;
     }
-    return LCD_STATUS_OK;
+
+    /* ── 2. 分块发送 ──
+       HAL_SPI_Transmit 每次调用会切换硬件 NSS（高→低→高），
+       ST7789 在 NSS 上升沿退出像素写入模式。
+       因此每块必须重新发送 CASET/RASET/0x2C，使每个 chunk 自成完整事务。 */
+    {
+        uint8_t *fb_ptr    = (uint8_t*)g_lcd_fb;
+        uint32_t remaining = sizeof(g_lcd_fb);
+        uint32_t sent      = 0;
+
+        while (remaining > 0) {
+            uint16_t chunk = (remaining > DMA_CHUNK_SIZE)
+                           ? (uint16_t)DMA_CHUNK_SIZE
+                           : (uint16_t)remaining;
+
+            /* --- CASET (0x2A) --- */
+            {
+                uint32_t x_start = (sent / 2) % LCD_WIDTH;
+                uint8_t  d[4] = {
+                    (uint8_t)(x_start >> 8),
+                    (uint8_t)(x_start & 0xFF),
+                    (uint8_t)((LCD_WIDTH - 1) >> 8),
+                    (uint8_t)((LCD_WIDTH - 1) & 0xFF)
+                };
+                LCD_WriteCmd(0x2A);
+                LCD_WriteDataBulk(d, 4);
+            }
+
+            /* --- RASET (0x2B) --- */
+            {
+                uint32_t y_start = (sent / 2) / LCD_WIDTH;
+                uint8_t  d[4] = {
+                    (uint8_t)(y_start >> 8),
+                    (uint8_t)(y_start & 0xFF),
+                    (uint8_t)((LCD_HEIGHT - 1) >> 8),
+                    (uint8_t)((LCD_HEIGHT - 1) & 0xFF)
+                };
+                LCD_WriteCmd(0x2B);
+                LCD_WriteDataBulk(d, 4);
+            }
+
+            /* --- 0x2C + 像素数据 --- */
+            LCD_WriteCmd(0x2C);
+            DC_Dat();
+            if (HAL_SPI_Transmit(&hspi5, fb_ptr, chunk, SPI_TIMEOUT_MS) != HAL_OK) {
+                break;  /* 发送失败 → 跳出循环，但仍恢复字节序 */
+            }
+            fb_ptr    += chunk;
+            remaining -= chunk;
+            sent      += chunk;
+        }
+    }
+
+    /* ── 3. 恢复字节序：BE → LE（后续渲染写 LE uint16_t） ── */
+    {
+        uint8_t *fb = (uint8_t*)g_lcd_fb;
+        for (uint32_t i = 0; i < sizeof(g_lcd_fb); i += 2) {
+            uint8_t tmp = fb[i];
+            fb[i]       = fb[i + 1];
+            fb[i + 1]   = tmp;
+        }
+    }
+    return (sent == sizeof(g_lcd_fb)) ? LCD_STATUS_OK : LCD_STATUS_SPI_TIMEOUT;
 }
 
 /* ========================================================================== */
