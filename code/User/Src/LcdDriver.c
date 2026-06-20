@@ -145,9 +145,9 @@ LCD_Status_t LCD_Init(void) {
     }
     osDelay(SLPOUT_DELAY_MS);
 
-    /* --- [4] MADCTL: 竖屏，MX=1 列地址从右到左（匹配模组走线） --- */
+    /* --- [4] MADCTL: 竖屏，左→右扫描 --- */
     {
-        uint8_t d = 0x40;
+        uint8_t d = 0x00;
         if (LCD_SendCommandData(0x36, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 4;
