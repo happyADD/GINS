@@ -69,17 +69,18 @@ private:
     Matrix18d                     scratch_Phi_;   // 2592 B  DiscretizePhi 输出
     Matrix18d                     scratch_ident_; // 2592 B  Discretize* 的 I 矩阵
     Matrix18d                     scratch_F2_;    // 2592 B  DiscretizeGamma 的 F² 临时量
-    Eigen::Matrix<double, 18, 9>  scratch_G_;     // 1296 B  BuildGInto 输出 → DiscretizeGamma 重用作 Gamma 输出
+    Eigen::Matrix<double, 18, 9>  scratch_G_in_;  // 1296 B  BuildGInto 输出，DiscretizeGamma 输入（只读）
+    Eigen::Matrix<double, 18, 9>  scratch_G_out_; // 1296 B  DiscretizeGamma 输出（Gamma）
 
 public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {
         double T_D = config_.discrete_period;
 
         BuildFInto(scratch_F_, nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
-        BuildGInto(scratch_G_, nav.roll, nav.pitch, nav.yaw);
+        BuildGInto(scratch_G_in_, nav.roll, nav.pitch, nav.yaw);
 
         DiscretizePhi(scratch_Phi_, scratch_F_, T_D, scratch_ident_);
-        DiscretizeGamma(scratch_G_, scratch_F_, scratch_G_, T_D, scratch_ident_, scratch_F2_);
+        DiscretizeGamma(scratch_G_out_, scratch_F_, scratch_G_in_, T_D, scratch_ident_, scratch_F2_);
 
         auto W9 = BuildProcessNoiseW9(config_, T_D);
         Eigen::Matrix<double, 9, 9> Q;
@@ -88,7 +89,7 @@ public:
 
         err_.x = scratch_Phi_ * err_.x;
         err_.P = scratch_Phi_ * err_.P * scratch_Phi_.transpose()
-               + scratch_G_ * Q * scratch_G_.transpose();
+               + scratch_G_out_ * Q * scratch_G_out_.transpose();
     }
 
 private:
