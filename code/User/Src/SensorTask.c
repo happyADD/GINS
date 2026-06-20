@@ -300,20 +300,20 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 
         if (point1 >= 6 && USART_RX_BUF[0] == '$' && USART_RX_BUF[3] == 'G' && USART_RX_BUF[4] == 'G' && USART_RX_BUF[5] == 'A')
         {
-//            if (Res == '\n')
-//            {
-//                uint16_t copyLen = point1;
+            if (Res == '\n')
+            {
+                uint16_t copyLen = point1;
 
-//                if (copyLen > GPS_Buffer_Length)
-//                    copyLen = GPS_Buffer_Length - 1;
+                if (copyLen > GPS_Buffer_Length)
+                    copyLen = GPS_Buffer_Length - 1;
 
-//                memset(GnssDataRaw.GPS_Buffer, 0, GPS_Buffer_Length);
-//                memcpy(GnssDataRaw.GPS_Buffer, USART_RX_BUF, copyLen);
-//                GnssDataRaw.GPS_Buffer[copyLen] = '\0';
-//                GnssDataRaw.isGetData = true;
-//                point1 = 0;
-//                memset(USART_RX_BUF, 0, USART_REC_LEN);
-//            }
+                memset(GnssDataRaw.GPS_Buffer, 0, GPS_Buffer_Length);
+                memcpy(GnssDataRaw.GPS_Buffer, USART_RX_BUF, copyLen);
+                GnssDataRaw.GPS_Buffer[copyLen] = '\0';
+                GnssDataRaw.isGetData = true;
+                point1 = 0;
+                memset(USART_RX_BUF, 0, USART_REC_LEN);
+            }
         }
         HAL_UART_Receive_IT(&huart5, Uart5_Receive_buf, sizeof(Uart5_Receive_buf));
     }

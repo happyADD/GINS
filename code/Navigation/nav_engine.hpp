@@ -43,6 +43,13 @@ public:
         while (nav_.yaw > 360.0) nav_.yaw -= 360.0;
         while (nav_.yaw < 0.0)   nav_.yaw += 360.0;
 
+        // KF 时间更新 — 每 IMU 步预测，确保 P 按实际 dt 增长
+        {
+            Matrix3d Cnb = EulerToDcmNb(nav_.roll, nav_.pitch, nav_.yaw);
+            Vector3d Fn_proj = Cnb.transpose() * accel;
+            kf_main_.TimeUpdate(nav_, Fn_proj);
+        }
+
         t_since_gps_ += dt;
     }
 

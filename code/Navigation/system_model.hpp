@@ -45,6 +45,8 @@ inline Eigen::Matrix<double, 9, 9> BuildFn(const NavigationState& nav, const Vec
     FN(5,4) = 2.0 * Vn / (Rm + h);
     FN(5,6) = -2.0 * Ve * constants::kWie * sl;
 
+    FN(5,8) = 2.0 * NormalGravity(lat_rad) / (constants::kRe + h);  // 重力梯度反馈：垂直通道自不稳定
+
     FN(6,4) = 1.0 / (Rm + h);
     FN(7,3) = scl / (Rn + h);
     FN(7,6) = Ve / (Rn + h) * scl * tl;
