@@ -145,10 +145,10 @@ LCD_Status_t LCD_Init(void) {
     }
     osDelay(SLPOUT_DELAY_MS);
 
-    /* --- [4] MADCTL: 竖屏，左→右扫描 --- */
+    /* --- [4] COLMOD: RGB565 --- */
     {
-        uint8_t d = 0x00;
-        if (LCD_SendCommandData(0x36, &d, 1, &had_retry) != LCD_STATUS_OK) {
+        uint8_t d = 0x05;
+        if (LCD_SendCommandData(0x3A, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 4;
             NSS_High();
@@ -156,22 +156,11 @@ LCD_Status_t LCD_Init(void) {
         }
     }
 
-    /* --- [5] COLMOD: RGB565 --- */
-    {
-        uint8_t d = 0x05;
-        if (LCD_SendCommandData(0x3A, &d, 1, &had_retry) != LCD_STATUS_OK) {
-            g_lcd_state = LCD_ERR_HW;
-            g_lcd_err_step = 5;
-            NSS_High();
-            return LCD_STATUS_SPI_TIMEOUT;
-        }
-    }
-
-    /* --- [6] 电压/时序/伽马配置 --- */
+    /* --- [5] 电压/时序/伽马配置 --- */
     #define SEND_BLK(cmd, ...) do { \
         uint8_t _b[] = { __VA_ARGS__ }; \
         if (LCD_SendCommandData(cmd, _b, sizeof(_b), &had_retry) != LCD_STATUS_OK) { \
-            g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 6; \
+            g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 5; \
             NSS_High(); \
             return LCD_STATUS_SPI_TIMEOUT; \
         } \
@@ -190,19 +179,23 @@ LCD_Status_t LCD_Init(void) {
     SEND_BLK(0xE1, 0xD0,0x04,0x0C,0x11,0x13,0x2C,0x3F,0x44,0x51,0x2F,0x1F,0x1F,0x20,0x23);
     #undef SEND_BLK
 
-    /* --- [7] INVON + DISPON --- */
+    /* --- [6] INVON + DISPON --- */
     if (LCD_SendCommand(0x21, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
-        g_lcd_err_step = 7;
+        g_lcd_err_step = 6;
         NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
     if (LCD_SendCommand(0x29, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
-        g_lcd_err_step = 7;
+        g_lcd_err_step = 6;
         NSS_High();
         return LCD_STATUS_SPI_TIMEOUT;
     }
+
+    /* --- [7] MADCTL: 直调 LCD_WriteCmd+Data（不用 SendCommandData 封装） --- */
+    LCD_WriteCmd(0x36);
+    LCD_WriteData8(0x00);
 
     /* --- [8] 背光由调用者 (LcdTask) 控制 --- */
 
