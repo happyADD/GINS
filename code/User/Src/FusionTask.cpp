@@ -2,6 +2,7 @@
 #include "NavAdapter.h"
 #include "nav_engine.hpp"
 #include "task.h"
+#include "cmsis_compiler.h"
 
 static NavigationEngine g_nav;
 

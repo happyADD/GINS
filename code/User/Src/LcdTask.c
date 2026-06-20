@@ -152,9 +152,8 @@ void StartLCDTask(void *argument) {
     /* [3] 链路验证: 全黑帧 → DMA */
     if (init_ok) {
         memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
-        LCD_FlushFrameBuffer();
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
-            printf("[LCD] Probe DMA timeout\n");
+        if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
+            printf("[LCD] Probe DMA failed\n");
             init_ok = false;
         }
     }
@@ -163,9 +162,8 @@ void StartLCDTask(void *argument) {
     if (init_ok) {
         memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
         DrawStaticFrame();
-        LCD_FlushFrameBuffer();
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
-            printf("[LCD] Static frame DMA timeout\n");
+        if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
+            printf("[LCD] Static frame DMA failed\n");
             init_ok = false;
         }
     }
@@ -186,10 +184,9 @@ void StartLCDTask(void *argument) {
         if (LCD_GetState() == LCD_ERR_HW) continue;
 
         UpdateHUD(&g_nav_display);    /* 纯帧缓冲写入, ~100μs */
-        LCD_FlushFrameBuffer();       /* DMA 发送, ~12ms */
 
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
-            printf("[LCD] DMA timeout in main loop\n");
+        if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
+            printf("[LCD] DMA error in main loop\n");
         }
     }
 }

@@ -6,6 +6,7 @@
 #include "spi.h"
 #include "gpio.h"
 #include "FreeRTOS.h"
+#include "task.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus

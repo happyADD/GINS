@@ -287,6 +287,7 @@ void LCD_Printf(uint16_t x, uint16_t y, uint16_t fg, uint16_t bg, uint8_t size,
 
 /* ========================================================================== */
 /* DMA 异步刷新 — 唯一的 SPI 传输入口                                          */
+/* NDTR 为 16-bit，单次 DMA ≤ 65535 字节，帧缓冲 153600 需分 3 块发送            */
 /* ========================================================================== */
 LCD_Status_t LCD_FlushFrameBuffer(void) {
     if (g_lcd_state != LCD_OK && g_lcd_state != LCD_WARN) {
@@ -319,9 +320,25 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
     /* 缓存一致性：D-Cache clean */
     SCB_CleanDCache_by_Addr((void*)g_lcd_fb, sizeof(g_lcd_fb));
 
-    /* 启动 DMA */
-    HAL_StatusTypeDef hal_status = HAL_SPI_Transmit_DMA(&hspi5, (uint8_t *)g_lcd_fb, sizeof(g_lcd_fb));
-    return (hal_status == HAL_OK) ? LCD_STATUS_OK : LCD_STATUS_SPI_TIMEOUT;
+    /* 分块 DMA：NDTR 为 16 位寄存器，单次最多 DMA_CHUNK_SIZE 字节 */
+    uint8_t *fb_ptr = (uint8_t*)g_lcd_fb;
+    uint32_t remaining = sizeof(g_lcd_fb);
+
+    while (remaining > 0) {
+        uint16_t chunk = (remaining > DMA_CHUNK_SIZE) ? DMA_CHUNK_SIZE : (uint16_t)remaining;
+
+        if (HAL_SPI_Transmit_DMA(&hspi5, fb_ptr, chunk) != HAL_OK) {
+            return LCD_STATUS_SPI_TIMEOUT;
+        }
+        /* 等待本块 DMA 完成 */
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
+            return LCD_STATUS_DMA_TIMEOUT;
+        }
+
+        fb_ptr   += chunk;
+        remaining -= chunk;
+    }
+    return LCD_STATUS_OK;
 }
 
 /* ========================================================================== */
