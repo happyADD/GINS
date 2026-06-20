@@ -10,7 +10,7 @@
 /* ========================================================================== */
 /* 帧缓冲 — 单例，150KB。linker 自动放入 AXI SRAM（DTCM 太小装不下）            */
 /* ========================================================================== */
-uint16_t g_lcd_fb[LCD_HEIGHT][LCD_WIDTH];
+__attribute__((section(".axisram"), aligned(32))) uint16_t g_lcd_fb[LCD_HEIGHT][LCD_WIDTH];
 
 /* ========================================================================== */
 /* 内部状态                                                                    */
@@ -317,7 +317,7 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
     DC_Dat();
 
     /* 缓存一致性：D-Cache clean */
-    SCB_CleanDCache_by_Addr((uint32_t *)g_lcd_fb, sizeof(g_lcd_fb));
+    SCB_CleanDCache_by_Addr((void*)g_lcd_fb, sizeof(g_lcd_fb));
 
     /* 启动 DMA */
     HAL_StatusTypeDef hal_status = HAL_SPI_Transmit_DMA(&hspi5, (uint8_t *)g_lcd_fb, sizeof(g_lcd_fb));

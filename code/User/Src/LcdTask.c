@@ -9,6 +9,7 @@
 /* 共享数据(LcdSemHandleHandle 声明来自 LcdTask.h)                               */
 /* ========================================================================== */
 NavDisplayData_t g_nav_display;
+osSemaphoreId_t LcdSemHandleHandle = NULL;
 
 /* ========================================================================== */
 /* HUD 布局常量                                                                */
@@ -64,7 +65,7 @@ static void DrawStaticFrame(void) {
 /* 动态 HUD 更新 — 擦除旧值 + 写新值（全帧缓冲操作）                              */
 /* ========================================================================== */
 static void UpdateHUD(const NavDisplayData_t *d) {
-    char buf[32];
+    char buf[64];
 
     /* 姿态 */
     snprintf(buf, sizeof(buf), "%+8.4f", d->roll);
@@ -181,7 +182,8 @@ void StartLCDTask(void *argument) {
     for (;;) {
         osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
 
-        if (LCD_GetState() != LCD_OK) continue;
+        __DMB();
+        if (LCD_GetState() == LCD_ERR_HW) continue;
 
         UpdateHUD(&g_nav_display);    /* 纯帧缓冲写入, ~100μs */
         LCD_FlushFrameBuffer();       /* DMA 发送, ~12ms */

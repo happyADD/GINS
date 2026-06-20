@@ -48,6 +48,7 @@ void StartFusionTask(void *argument)
             g_nav_display.std_pos  = (float)g_nav.std_pos_m();
             g_nav_display.imu_rate = 100;
             g_nav_display.pps_count = ppsCnt;
+            __DMB();
             osSemaphoreRelease(LcdSemHandleHandle);
         }
 

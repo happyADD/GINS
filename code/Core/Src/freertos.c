@@ -25,7 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "LcdTask.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -51,7 +51,7 @@
 osThreadId_t SensorHandle;
 const osThreadAttr_t Sensor_attributes = {
   .name = "Sensor",
-  .stack_size = 128 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for FusionTask */
@@ -65,7 +65,7 @@ const osThreadAttr_t FusionTask_attributes = {
 osThreadId_t LCDHandle;
 const osThreadAttr_t LCD_attributes = {
   .name = "LCD",
-  .stack_size = 128 * 4,
+  .stack_size = 1024 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for imuDataQueue */
@@ -78,11 +78,6 @@ osMessageQueueId_t GNSSDataQueueHandle;
 const osMessageQueueAttr_t GNSSDataQueue_attributes = {
   .name = "GNSSDataQueue"
 };
-/* Definitions for LcdSemHandle */
-osSemaphoreId_t LcdSemHandleHandle;
-const osSemaphoreAttr_t LcdSemHandle_attributes = {
-  .name = "LcdSemHandle"
-};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -94,6 +89,20 @@ void StartFusionTask(void *argument);
 void StartLCDTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
+
+/* Hook prototypes */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
+
+/* USER CODE BEGIN 4 */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
+{
+  __BKPT(0);
+  while (1);
+   /* Run time stack overflow checking is performed if
+   configCHECK_FOR_STACK_OVERFLOW is defined to 1 or 2. This hook function is
+   called if a stack overflow is detected. */
+}
+/* USER CODE END 4 */
 
 /**
   * @brief  FreeRTOS initialization
@@ -109,12 +118,9 @@ void MX_FREERTOS_Init(void) {
   /* add mutexes, ... */
   /* USER CODE END RTOS_MUTEX */
 
-  /* Create the semaphores(s) */
-  /* creation of LcdSemHandle */
-  LcdSemHandleHandle = osSemaphoreNew(1, 1, &LcdSemHandle_attributes);
-
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */
+   LcdSemHandleHandle = osSemaphoreNew(2, 0, NULL);
   /* USER CODE END RTOS_SEMAPHORES */
 
   /* USER CODE BEGIN RTOS_TIMERS */
