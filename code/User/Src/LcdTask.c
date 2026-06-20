@@ -1,127 +1,193 @@
 #include "LcdDriver.h"
+#include "LcdTask.h"
 #include "task.h"
 #include "cmsis_os.h"
-#include "spi.h"
 #include <string.h>
 #include <stdio.h>
 
+/* ========================================================================== */
+/* 共享数据(LcdSemHandleHandle 声明来自 LcdTask.h)                               */
+/* ========================================================================== */
 NavDisplayData_t g_nav_display;
-extern osSemaphoreId_t LcdSemHandleHandle;
 
-static LcdHandle_t g_lcd;
+/* ========================================================================== */
+/* HUD 布局常量                                                                */
+/* ========================================================================== */
+#define VX_ROLL      80
+#define VX_POS       60
+#define VX_VN        156
+#define VX_VAL2      44
 
-#define VX_VAL    80
-#define VX_VAL2   44
-#define VX_VN_VAL 156
-#define VAL_W     140   // 24pt "±123.4567" = 11ch × 12px = 132, 取 140
-#define VAL_H     28
-
-// 擦除旧值 + 写新值
-static void DrawValue(uint16_t x, uint16_t y, const char* val, uint16_t color, uint8_t size)
-{
-    LCD_FillArea(&g_lcd, x, y, x + 50 - 1, y + 24 - 1, LCD_COLOR_BLACK);
-    LCD_ShowString(&g_lcd, x, y, val, color, LCD_COLOR_BLACK, size);
-}
-
-// 静态框架 — 仅绘制一次
-static void DrawStaticFrame(void)
-{
-    uint16_t w = g_lcd.width, h = g_lcd.height;
+/* ========================================================================== */
+/* 静态框架 — 绘制一次后不再变化                                                */
+/* ========================================================================== */
+static void DrawStaticFrame(void) {
     uint16_t y;
 
-    LCD_Clear(&g_lcd, LCD_COLOR_BLACK);
-    LCD_FillArea(&g_lcd, 0, 0, w, 38, LCD_COLOR_BLUE);
-    LCD_ShowString(&g_lcd, 8, 10, "GNSS-IMU Navigator", LCD_COLOR_WHITE, LCD_COLOR_BLUE, 24);
+    LCD_Clear(COLOR_BLACK);
 
+    /* 标题栏 */
+    LCD_FillArea(0, 0, LCD_WIDTH - 1, 38, COLOR_BLUE);
+    LCD_ShowString(8, 10, "GNSS-IMU Navigator", COLOR_WHITE, COLOR_BLUE, 24);
+
+    /* 姿态标签 */
     y = 48;
-    LCD_ShowString(&g_lcd, 8, y,   "Roll:",  LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
-    y += VAL_H;
-    LCD_ShowString(&g_lcd, 8, y,   "Pitch:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
-    y += VAL_H;
-    LCD_ShowString(&g_lcd, 8, y,   "Yaw:",   LCD_COLOR_WHITE, LCD_COLOR_BLACK, 24);
-    y += VAL_H;
-    LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
+    LCD_ShowString(8, y,     "Roll:",  COLOR_WHITE, COLOR_BLACK, 24);
+    y += 28;
+    LCD_ShowString(8, y,     "Pitch:", COLOR_WHITE, COLOR_BLACK, 24);
+    y += 28;
+    LCD_ShowString(8, y,     "Yaw:",   COLOR_WHITE, COLOR_BLACK, 24);
+    y += 28;
+    LCD_FillArea(0, y, LCD_WIDTH - 1, y + 2, COLOR_GRAY);
     y += 10;
 
-    LCD_ShowString(&g_lcd, 8, y, "Lat:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    /* 位置标签 */
+    LCD_ShowString(8, y,      "Lat:", COLOR_WHITE, COLOR_BLACK, 20);
     y += 24;
-    LCD_ShowString(&g_lcd, 8, y, "Lon:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    LCD_ShowString(8, y,      "Lon:", COLOR_WHITE, COLOR_BLACK, 20);
     y += 24;
-    LCD_ShowString(&g_lcd, 8, y, "Alt:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    LCD_ShowString(8, y,      "Alt:", COLOR_WHITE, COLOR_BLACK, 20);
     y += 24;
-    LCD_FillArea(&g_lcd, 0, y, w - 1, y + 2, LCD_COLOR_GRAY);
+    LCD_FillArea(0, y, LCD_WIDTH - 1, y + 2, COLOR_GRAY);
     y += 10;
 
-    LCD_ShowString(&g_lcd, 8,     y,      "Ve:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(&g_lcd, 120,   y,      "Vn:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
-    LCD_ShowString(&g_lcd, 8,     y + 24, "Vu:", LCD_COLOR_WHITE, LCD_COLOR_BLACK, 20);
+    /* 速度标签 */
+    LCD_ShowString(8,   y,      "Ve:", COLOR_WHITE, COLOR_BLACK, 20);
+    LCD_ShowString(120, y,      "Vn:", COLOR_WHITE, COLOR_BLACK, 20);
+    LCD_ShowString(8,   y + 24, "Vu:", COLOR_WHITE, COLOR_BLACK, 20);
 
-    LCD_FillArea(&g_lcd, 0, h - 45, w - 1, h - 43, LCD_COLOR_GRAY);
+    /* 底部状态栏分隔线 */
+    LCD_FillArea(0, LCD_HEIGHT - 45, LCD_WIDTH - 1, LCD_HEIGHT - 43, COLOR_GRAY);
 }
 
-// 仅更新动态数值
-static void UpdateHUD(const NavDisplayData_t* d)
-{
+/* ========================================================================== */
+/* 动态 HUD 更新 — 擦除旧值 + 写新值（全帧缓冲操作）                              */
+/* ========================================================================== */
+static void UpdateHUD(const NavDisplayData_t *d) {
     char buf[32];
-    uint16_t w = g_lcd.width, h = g_lcd.height;
 
+    /* 姿态 */
     snprintf(buf, sizeof(buf), "%+8.4f", d->roll);
-    DrawValue(VX_VAL, 48, buf, LCD_COLOR_GREEN, 24);
+    LCD_FillArea(VX_ROLL, 48, VX_ROLL + 139, 48 + 23, COLOR_BLACK);
+    LCD_ShowString(VX_ROLL, 48, buf, COLOR_GREEN, COLOR_BLACK, 24);
+
     snprintf(buf, sizeof(buf), "%+8.4f", d->pitch);
-    DrawValue(VX_VAL, 76, buf, LCD_COLOR_GREEN, 24);
+    LCD_FillArea(VX_ROLL, 76, VX_ROLL + 139, 76 + 23, COLOR_BLACK);
+    LCD_ShowString(VX_ROLL, 76, buf, COLOR_GREEN, COLOR_BLACK, 24);
+
     snprintf(buf, sizeof(buf), "%8.4f", d->yaw);
-    DrawValue(VX_VAL, 104, buf, LCD_COLOR_GREEN, 24);
+    LCD_FillArea(VX_ROLL, 104, VX_ROLL + 139, 104 + 23, COLOR_BLACK);
+    LCD_ShowString(VX_ROLL, 104, buf, COLOR_GREEN, COLOR_BLACK, 24);
 
+    /* 位置 */
     snprintf(buf, sizeof(buf), "%.7f", d->latitude);
-    DrawValue(60, 122+20, buf, LCD_COLOR_CYAN, 20);
+    LCD_FillArea(VX_POS, 182, VX_POS + 139, 182 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 182, buf, COLOR_CYAN, COLOR_BLACK, 20);
+
     snprintf(buf, sizeof(buf), "%.7f", d->longitude);
-    DrawValue(60, 146+20, buf, LCD_COLOR_CYAN, 20);
+    LCD_FillArea(VX_POS, 206, VX_POS + 139, 206 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 206, buf, COLOR_CYAN, COLOR_BLACK, 20);
+
     snprintf(buf, sizeof(buf), "%.1f m", d->altitude);
-    DrawValue(60, 170+20, buf, LCD_COLOR_CYAN, 20);
+    LCD_FillArea(VX_POS, 230, VX_POS + 139, 230 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 230, buf, COLOR_CYAN, COLOR_BLACK, 20);
 
+    /* 速度 */
     snprintf(buf, sizeof(buf), "%+6.3f", d->ve);
-    DrawValue(VX_VAL2, 190+35, buf, LCD_COLOR_YELLOW, 20);
-    snprintf(buf, sizeof(buf), "%+6.3f", d->vn);
-    DrawValue(VX_VN_VAL, 190+35, buf, LCD_COLOR_YELLOW, 20);
-    snprintf(buf, sizeof(buf), "%+6.3f", d->vu);
-    DrawValue(VX_VAL2, 214+35, buf, LCD_COLOR_YELLOW, 20);
+    LCD_FillArea(VX_VAL2, 270, VX_VAL2 + 95, 270 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VAL2, 270, buf, COLOR_YELLOW, COLOR_BLACK, 20);
 
-    LCD_FillArea(&g_lcd, 0, h - 44, w - 1, h - 16, LCD_COLOR_BLACK);
-    snprintf(buf, sizeof(buf), "GPS:%s  IMU:%uHz  PPS:%u",
+    snprintf(buf, sizeof(buf), "%+6.3f", d->vn);
+    LCD_FillArea(VX_VN, 270, VX_VN + 95, 270 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VN, 270, buf, COLOR_YELLOW, COLOR_BLACK, 20);
+
+    snprintf(buf, sizeof(buf), "%+6.3f", d->vu);
+    LCD_FillArea(VX_VAL2, 294, VX_VAL2 + 95, 294 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_VAL2, 294, buf, COLOR_YELLOW, COLOR_BLACK, 20);
+
+    /* 状态栏 */
+    LCD_FillArea(0, LCD_HEIGHT - 44, LCD_WIDTH - 1, LCD_HEIGHT - 1, COLOR_BLACK);
+    snprintf(buf, sizeof(buf), "GPS:%s  IMU:%luHz  PPS:%lu",
              d->gps_valid ? "OK" : "NO",
-             (unsigned)d->imu_rate, (unsigned)d->pps_count);
-    LCD_ShowString(&g_lcd, 8, h - 36, buf,
-                   d->gps_valid ? LCD_COLOR_GREEN : LCD_COLOR_RED, LCD_COLOR_BLACK, 16);
+             (unsigned long)d->imu_rate, (unsigned long)d->pps_count);
+    LCD_ShowString(8, LCD_HEIGHT - 36, buf,
+                   d->gps_valid ? COLOR_GREEN : COLOR_RED, COLOR_BLACK, 16);
     snprintf(buf, sizeof(buf), "StdAtt:%.4f  StdPos:%.4f", d->std_att, d->std_pos);
-    LCD_ShowString(&g_lcd, 8, h - 16, buf, LCD_COLOR_GRAY, LCD_COLOR_BLACK, 16);
+    LCD_ShowString(8, LCD_HEIGHT - 16, buf, COLOR_GRAY, COLOR_BLACK, 16);
 }
 
-void StartLCDTask(void* argument)
-{
-    (void)argument;
-    osDelay(100);
-
-    g_lcd.hspi     = &hspi5;
-    g_lcd.dc_port  = LCD_DC_GPIO_Port;
-    g_lcd.dc_pin   = LCD_DC_Pin;
-    g_lcd.res_port = NULL;
-    g_lcd.res_pin  = 0;
-
-    LCD_Init(&g_lcd, &hspi5);
-    LCD_SetDirection(&g_lcd, LCD_DIR_VERTICAL);
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-
-    DrawStaticFrame();
-
-    for (;;) {
-        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
-        UpdateHUD(&g_nav_display);
+/* ========================================================================== */
+/* HAL SPI TX 完成回调 — 转发至驱动层                                            */
+/* ========================================================================== */
+void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi) {
+    if (hspi->Instance == SPI5) {
+        LCD_DMA_TxCpltCallback();
     }
 }
 
-void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef* hspi)
-{
-    if (hspi->Instance == hspi5.Instance) {
-        LCD_DMA_TxCpltCallback(hspi);
+/* ========================================================================== */
+/* LCD 任务入口                                                                 */
+/* ========================================================================== */
+void StartLCDTask(void *argument) {
+    (void)argument;
+
+    /* 注册任务句柄（供 ISR 通知使用） */
+    LCD_RegisterTask(xTaskGetCurrentTaskHandle());
+
+    /* ============ 阶段 1: 初始化序列 ============ */
+
+    /* [1] 等待 ST7789 上电稳定 */
+    osDelay(PWRON_DELAY_MS);
+
+    bool init_ok = true;
+
+    /* [2] 执行 ST7789 初始化 */
+    LCD_Status_t init_result = LCD_Init();
+    if (init_result != LCD_STATUS_OK) {
+        printf("[LCD] Init FAILED: %s\n", LCD_GetErrorString());
+        init_ok = false;
+    }
+
+    /* [3] 链路验证: 全黑帧 → DMA */
+    if (init_ok) {
+        memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
+        LCD_FlushFrameBuffer();
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
+            printf("[LCD] Probe DMA timeout\n");
+            init_ok = false;
+        }
+    }
+
+    /* [4] 绘制静态框架 → DMA */
+    if (init_ok) {
+        memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
+        DrawStaticFrame();
+        LCD_FlushFrameBuffer();
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
+            printf("[LCD] Static frame DMA timeout\n");
+            init_ok = false;
+        }
+    }
+
+    if (!init_ok) {
+        printf("[LCD] Init sequence failed. Task suspended.\n");
+        vTaskSuspend(NULL);
+    }
+
+    /* [5] 背光最后打开 — 用户看不到任何花屏/闪屏 */
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+
+    /* ============ 阶段 2: 动态更新主循环 ============ */
+    for (;;) {
+        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
+
+        if (LCD_GetState() != LCD_OK) continue;
+
+        UpdateHUD(&g_nav_display);    /* 纯帧缓冲写入, ~100μs */
+        LCD_FlushFrameBuffer();       /* DMA 发送, ~12ms */
+
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMA_TIMEOUT_MS)) == 0) {
+            printf("[LCD] DMA timeout in main loop\n");
+        }
     }
 }
