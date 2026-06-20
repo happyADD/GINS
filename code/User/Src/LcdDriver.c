@@ -310,10 +310,10 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
        HAL_SPI_Transmit 每次调用会切换硬件 NSS（高→低→高），
        ST7789 在 NSS 上升沿退出像素写入模式。
        因此每块必须重新发送 CASET/RASET/0x2C，使每个 chunk 自成完整事务。 */
+    uint32_t sent = 0;
     {
         uint8_t *fb_ptr    = (uint8_t*)g_lcd_fb;
         uint32_t remaining = sizeof(g_lcd_fb);
-        uint32_t sent      = 0;
 
         while (remaining > 0) {
             uint16_t chunk = (remaining > DMA_CHUNK_SIZE)
