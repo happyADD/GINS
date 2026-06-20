@@ -33,6 +33,13 @@ static inline void DC_Dat(void) {
 }
 
 /* ========================================================================== */
+/* 软件 NSS（CS）控制 — 仅用于像素大块连续传输，让 ST7789 保持像素写入模式        */
+/* SPI5 NSS=PH5，CubeMX 设 NSS=Software 后由代码手动操控                          */
+/* ========================================================================== */
+#define NSS_Low()  (GPIOH->BSRR = (uint32_t)GPIO_PIN_5 << 16U)
+#define NSS_High() (GPIOH->BSRR = GPIO_PIN_5)
+
+/* ========================================================================== */
 /* SPI 发送 — 阻塞式，超时自动重配外设（用于命令/参数路径）                      */
 /* ========================================================================== */
 static HAL_StatusTypeDef SPI_Tx(uint8_t *p, uint16_t n) {
@@ -306,56 +313,40 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
         }
     }
 
-    /* ── 2. 分块发送 ──
-       HAL_SPI_Transmit 每次调用会切换硬件 NSS（高→低→高），
-       ST7789 在 NSS 上升沿退出像素写入模式。
-       因此每块必须重新发送 CASET/RASET/0x2C，使每个 chunk 自成完整事务。 */
+    /* ── 2. 发送：软件 NSS + 一次 CASET/RASET + 裸像素分块 ──
+       使用软件 NSS（CubeMX: SPI5 NSS=Software），全程 CS 保持低，
+       ST7789 连续接收像素不退出写入模式。CASET/RASET 仅设一次全屏窗口。 */
     uint32_t sent = 0;
     {
         uint8_t *fb_ptr    = (uint8_t*)g_lcd_fb;
         uint32_t remaining = sizeof(g_lcd_fb);
 
+        /* --- 拉低 NSS，开始连续 SPI 会话 --- */
+        NSS_Low();
+
+        /* --- 全局 CASET + RASET（全屏 [0,239]×[0,319]）--- */
+        LCD_SetAddressWindow(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1);
+
+        /* --- 0x2C 内存写入 + 切到数据模式 --- */
+        LCD_WriteCmd(0x2C);
+        DC_Dat();
+
+        /* --- 分块发送纯像素数据（HAL_SPI_Transmit uint16_t 限制） --- */
         while (remaining > 0) {
             uint16_t chunk = (remaining > DMA_CHUNK_SIZE)
                            ? (uint16_t)DMA_CHUNK_SIZE
                            : (uint16_t)remaining;
 
-            /* --- CASET (0x2A) --- */
-            {
-                uint32_t x_start = (sent / 2) % LCD_WIDTH;
-                uint8_t  d[4] = {
-                    (uint8_t)(x_start >> 8),
-                    (uint8_t)(x_start & 0xFF),
-                    (uint8_t)((LCD_WIDTH - 1) >> 8),
-                    (uint8_t)((LCD_WIDTH - 1) & 0xFF)
-                };
-                LCD_WriteCmd(0x2A);
-                LCD_WriteDataBulk(d, 4);
-            }
-
-            /* --- RASET (0x2B) --- */
-            {
-                uint32_t y_start = (sent / 2) / LCD_WIDTH;
-                uint8_t  d[4] = {
-                    (uint8_t)(y_start >> 8),
-                    (uint8_t)(y_start & 0xFF),
-                    (uint8_t)((LCD_HEIGHT - 1) >> 8),
-                    (uint8_t)((LCD_HEIGHT - 1) & 0xFF)
-                };
-                LCD_WriteCmd(0x2B);
-                LCD_WriteDataBulk(d, 4);
-            }
-
-            /* --- 0x2C + 像素数据 --- */
-            LCD_WriteCmd(0x2C);
-            DC_Dat();
             if (HAL_SPI_Transmit(&hspi5, fb_ptr, chunk, SPI_TIMEOUT_MS) != HAL_OK) {
-                break;  /* 发送失败 → 跳出循环，但仍恢复字节序 */
+                break;
             }
             fb_ptr    += chunk;
             remaining -= chunk;
             sent      += chunk;
         }
+
+        /* --- 释放 NSS --- */
+        NSS_High();
     }
 
     /* ── 3. 恢复字节序：BE → LE（后续渲染写 LE uint16_t） ── */
