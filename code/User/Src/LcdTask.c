@@ -176,17 +176,34 @@ void StartLCDTask(void *argument) {
     /* [5] 背光最后打开 — 用户看不到任何花屏/闪屏 */
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    /* ============ 阶段 2: 动态更新主循环 ============ */
+    /* ============ 阶段 2: 静态测试显示（验证用） ============ */
     for (;;) {
-        osSemaphoreAcquire(LcdSemHandleHandle, osWaitForever);
+        LCD_Clear(COLOR_BLACK);
 
-        __DMB();
-        if (LCD_GetState() == LCD_ERR_HW) continue;
+        /* 基本字符集 */
+        LCD_ShowString(20, 10, "LCD038 TEST",             COLOR_CYAN,   COLOR_BLACK, 24);
+        LCD_ShowString(10, 50, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", COLOR_GREEN, COLOR_BLACK, 16);
+        LCD_ShowString(10, 75, "abcdefghijklmnopqrstuvwxyz", COLOR_GREEN, COLOR_BLACK, 16);
+        LCD_ShowString(10, 100, "0123456789 !@#$%^&*()",    COLOR_YELLOW, COLOR_BLACK, 16);
 
-        UpdateHUD(&g_nav_display);    /* 纯帧缓冲写入, ~100μs */
+        /* 数字量 — 使用 LCD_Printf */
+        LCD_Printf(10, 140, COLOR_WHITE, COLOR_BLACK, 20,
+                   "Tick: %lu", (unsigned long)osKernelGetTickCount());
+
+        LCD_Printf(10, 175, COLOR_CYAN, COLOR_BLACK, 16,
+                   "Pitch:%+7.2f  Yaw:%+7.2f", 12.34f, 56.78f);
+
+        LCD_Printf(10, 205, COLOR_YELLOW, COLOR_BLACK, 16,
+                   "GPS:OK  Sats:%2u  PPS:%lu",
+                   12, (unsigned long)(osKernelGetTickCount() / 1000));
+
+        /* 大字 24 号字体额外验证 */
+        LCD_ShowString(10, 240, "Size 24: 456.78", COLOR_RED, COLOR_BLACK, 24);
 
         if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
-            printf("[LCD] DMA error in main loop\n");
+            printf("[LCD] DMA error\n");
         }
+
+        osDelay(2000);
     }
 }
