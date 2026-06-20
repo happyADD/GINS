@@ -82,8 +82,8 @@ static void UpdateHUD(const NavDisplayData_t *d) {
 
     /* 位置 */
     snprintf(buf, sizeof(buf), "%.7f", d->latitude);
-    LCD_FillArea(VX_POS, 182, VX_POS + 139, 182 + 19, COLOR_BLACK);
-    LCD_ShowString(VX_POS, 182, buf, COLOR_CYAN, COLOR_BLACK, 20);
+    LCD_FillArea(VX_POS, 142, VX_POS + 139, 182 + 19, COLOR_BLACK);
+    LCD_ShowString(VX_POS, 142, buf, COLOR_CYAN, COLOR_BLACK, 20);
 
     snprintf(buf, sizeof(buf), "%.7f", d->longitude);
     LCD_FillArea(VX_POS, 206, VX_POS + 139, 206 + 19, COLOR_BLACK);
