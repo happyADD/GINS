@@ -122,40 +122,40 @@ LCD_Status_t LCD_Init(void) {
     g_lcd_err_step = 0;
     int had_retry = 0;
 
-    NSS_Low();  /* 软件 NSS：保持 CS 低电平，ST7789 才能接收命令 */
+    NSS_Low();
 
-    /* --- [1] 退出睡眠（上电延时由调用者 LcdTask 处理）--- */
+    /* --- [1] 退出睡眠 --- */
     if (LCD_SendCommand(0x11, &had_retry) != LCD_STATUS_OK) {
-        g_lcd_state = LCD_ERR_HW;
-        g_lcd_err_step = 1;
-        NSS_High();
-        return LCD_STATUS_SPI_TIMEOUT;
+        g_lcd_state = LCD_ERR_HW;  g_lcd_err_step = 1;
+        NSS_High();  return LCD_STATUS_SPI_TIMEOUT;
     }
-    osDelay(SLPOUT_DELAY_MS);
+    NSS_High();  osDelay(SLPOUT_DELAY_MS);  NSS_Low();
 
-    /* --- [2] MADCTL: 0x00 竖屏左→右 (紧跟 SLPOUT，匹配旧版) --- */
+    /* --- [2] MADCTL: 0x00（脉冲 CS 锁存）--- */
     LCD_WriteCmd(0x36);
     LCD_WriteData8(0x00);
+    NSS_High();  NSS_Low();
 
     /* --- [3] COLMOD: RGB565 --- */
     {
         uint8_t d = 0x05;
         if (LCD_SendCommandData(0x3A, &d, 1, &had_retry) != LCD_STATUS_OK) {
-            g_lcd_state = LCD_ERR_HW;
-            g_lcd_err_step = 3;
-            NSS_High();
-            return LCD_STATUS_SPI_TIMEOUT;
+            g_lcd_state = LCD_ERR_HW;  g_lcd_err_step = 3;
+            NSS_High();  return LCD_STATUS_SPI_TIMEOUT;
         }
     }
+    NSS_High();  NSS_Low();
 
     /* --- [4] 电压/时序/伽马配置 --- */
     #define SEND_BLK(cmd, ...) do { \
+        NSS_Low(); \
         uint8_t _b[] = { __VA_ARGS__ }; \
         if (LCD_SendCommandData(cmd, _b, sizeof(_b), &had_retry) != LCD_STATUS_OK) { \
             g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 4; \
             NSS_High(); \
             return LCD_STATUS_SPI_TIMEOUT; \
         } \
+        NSS_High(); \
     } while(0)
 
     SEND_BLK(0xB2, 0x0C, 0x0C, 0x00, 0x33, 0x33);   // PORCTRL
@@ -172,24 +172,24 @@ LCD_Status_t LCD_Init(void) {
     #undef SEND_BLK
 
     /* --- [5] INVON + DISPON --- */
+    NSS_Low();
     if (LCD_SendCommand(0x21, &had_retry) != LCD_STATUS_OK) {
-        g_lcd_state = LCD_ERR_HW;
-        g_lcd_err_step = 5;
-        NSS_High();
-        return LCD_STATUS_SPI_TIMEOUT;
+        g_lcd_state = LCD_ERR_HW;  g_lcd_err_step = 5;
+        NSS_High();  return LCD_STATUS_SPI_TIMEOUT;
     }
+    NSS_High();  NSS_Low();
     if (LCD_SendCommand(0x29, &had_retry) != LCD_STATUS_OK) {
-        g_lcd_state = LCD_ERR_HW;
-        g_lcd_err_step = 5;
-        NSS_High();
-        return LCD_STATUS_SPI_TIMEOUT;
+        g_lcd_state = LCD_ERR_HW;  g_lcd_err_step = 5;
+        NSS_High();  return LCD_STATUS_SPI_TIMEOUT;
     }
+    NSS_High();  NSS_Low();
 
-    /* --- [6] MADCTL: 直调 LCD_WriteCmd+Data（不用 SendCommandData 封装） --- */
+    /* --- [6] MADCTL: 直调 LCD_WriteCmd+Data --- */
     LCD_WriteCmd(0x36);
     LCD_WriteData8(0x00);
+    NSS_High();
 
-    /* --- [8] 背光由调用者 (LcdTask) 控制 --- */
+    /* --- 背光由调用者 (LcdTask) 控制 --- */
 
     g_lcd_state = had_retry ? LCD_WARN : LCD_OK;
     NSS_High();
