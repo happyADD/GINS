@@ -134,9 +134,9 @@ LCD_Status_t LCD_Init(void) {
     }
     osDelay(SLPOUT_DELAY_MS);
 
-    /* --- [4] MADCTL: 竖屏, MX=1 水平镜像(列地址反向) --- */
+    /* --- [4] MADCTL: 竖屏，从左到右扫描 --- */
     {
-        uint8_t d = 0x40;  /* MX=1, MY=0, MV=0 → 从左到右反向扫描 */
+        uint8_t d = 0x00;
         if (LCD_SendCommandData(0x36, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 4;
