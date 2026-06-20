@@ -324,6 +324,17 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
         DC_Dat();
 
         /* --- 分块发送纯像素数据（HAL_SPI_Transmit uint16_t 限制） --- */
+        /* ────────────────────────────────────────────────
+           DMA 模式（未来启用 — 需 SCB_CleanDCache_by_Addr）
+           ────────────────────────────────────────────────
+        #if 0
+            SCB_CleanDCache_by_Addr((void*)g_lcd_fb, sizeof(g_lcd_fb));
+            if (HAL_SPI_Transmit_DMA(&hspi5, (uint8_t*)g_lcd_fb, sizeof(g_lcd_fb)) != HAL_OK) {
+                sent = 0; break;
+            }
+            sent = sizeof(g_lcd_fb);
+        #endif
+           ──────────────────────────────────────────────── */
         while (remaining > 0) {
             uint16_t chunk = (remaining > DMA_CHUNK_SIZE)
                            ? (uint16_t)DMA_CHUNK_SIZE

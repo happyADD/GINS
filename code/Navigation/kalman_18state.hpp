@@ -7,6 +7,7 @@
 
 class Kalman18StateFilter {
 public:
+    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     void Initialize(const NavigationState& init_nav, const FilterConfig& cfg) {
         config_ = cfg;
         double lat_rad = init_nav.latitude * constants::kDegToRad;
@@ -72,6 +73,20 @@ private:
     Eigen::Matrix<double, 18, 9>  scratch_G_in_;  // 1296 B  BuildGInto 输出，DiscretizeGamma 输入（只读）
     Eigen::Matrix<double, 18, 9>  scratch_G_out_; // 1296 B  DiscretizeGamma 输出（Gamma）
 
+    /* ── TimeUpdate ── */
+    Matrix<double,9,9>            scratch_Q_;     // 648 B  过程噪声 Q
+    Vector18d                     scratch_W9_;    // 144 B  BuildProcessNoiseW9 输出
+    Matrix18d                     scratch_PhiP_;  // 2592 B Phi*P*Phiᵀ 临时量
+    Matrix<double,18,9>           scratch_GQ_;    // 1296 B G_out*Q 临时量
+
+    /* ── MeasurementUpdate ── */
+    Matrix<double,7,18>           scratch_HP_;    // 1008 B H*P 临时量
+    Matrix<double,7,7>            scratch_S_;     // 392 B  S = H*P*Hᵀ + R
+    Matrix<double,18,7>           scratch_K_;     // 1008 B 卡尔曼增益 K
+    Matrix18d                     scratch_I_KH_;  // 2592 B I−K*H 临时量
+    Matrix18d                     scratch_IKHP_;  // 2592 B (I−K*H)*P*(I−K*H)ᵀ 临时量
+    Matrix<double,18,7>           scratch_KR_;    // 1008 B K*R 临时量
+
 public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {
         double T_D = config_.discrete_period;
@@ -82,25 +97,35 @@ public:
         DiscretizePhi(scratch_Phi_, scratch_F_, T_D, scratch_ident_);
         DiscretizeGamma(scratch_G_out_, scratch_F_, scratch_G_in_, T_D, scratch_ident_, scratch_F2_);
 
-        auto W9 = BuildProcessNoiseW9(config_, T_D);
-        Eigen::Matrix<double, 9, 9> Q;
-        Q.setZero();
-        for (int i = 0; i < 9; ++i) Q(i,i) = W9(i) * W9(i);
+        BuildProcessNoiseW9Into(scratch_W9_, config_, T_D);
+        scratch_Q_.setZero();
+        for (int i = 0; i < 9; ++i) scratch_Q_(i,i) = scratch_W9_(i) * scratch_W9_(i);
 
         err_.x = scratch_Phi_ * err_.x;
-        err_.P = scratch_Phi_ * err_.P * scratch_Phi_.transpose()
-               + scratch_G_out_ * Q * scratch_G_out_.transpose();
+        scratch_PhiP_.noalias() = scratch_Phi_ * err_.P;
+        scratch_GQ_.noalias()  = scratch_G_out_ * scratch_Q_;
+        err_.P.noalias() = scratch_PhiP_ * scratch_Phi_.transpose()
+                         + scratch_GQ_ * scratch_G_out_.transpose();
     }
 
 private:
     void MeasurementUpdate(const MeasurementModel& meas) {
         auto& H = meas.H; auto& R = meas.R; auto& Z = meas.Z;
-        Eigen::Matrix<double, 7, 7> S = H * err_.P * H.transpose() + R;
-        Eigen::Matrix<double, 18, 7> K = err_.P * H.transpose() * S.inverse();
-        err_.x += K * (Z - H * err_.x);
-        Matrix18d I_KH = Matrix18d::Identity() - K * H;
-        err_.P = I_KH * err_.P * I_KH.transpose() + K * R * K.transpose();
-        err_.P = 0.5 * (err_.P + err_.P.transpose()); // 对称化
+
+        /* 链式矩阵积全部写入 scratch 成员 — 零栈临时量 */
+        scratch_HP_.noalias()  = H * err_.P;
+        scratch_S_             = scratch_HP_ * H.transpose() + R;
+        scratch_K_.noalias()   = err_.P * H.transpose() * scratch_S_.inverse();
+
+        err_.x += scratch_K_ * (Z - H * err_.x);
+
+        scratch_I_KH_ = Matrix18d::Identity() - scratch_K_ * H;
+        scratch_IKHP_.noalias() = scratch_I_KH_ * err_.P;
+        scratch_KR_.noalias()   = scratch_K_ * R;
+
+        err_.P.noalias() = scratch_IKHP_ * scratch_I_KH_.transpose()
+                         + scratch_KR_ * scratch_K_.transpose();
+        err_.P = 0.5 * (err_.P + err_.P.transpose());  // 对称化
     }
 
     MeasurementModel BuildMeasurement(const NavigationState& nav, const GpsMeasurement& gps) const {

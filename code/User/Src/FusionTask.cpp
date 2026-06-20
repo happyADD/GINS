@@ -5,12 +5,13 @@
 #include "cmsis_compiler.h"
 #include <cmath>
 
-static NavigationEngine g_nav;
+/* 静态存储 + placement new — 防止全局初始化在 FPU/时钟就绪前执行 */
+alignas(NavigationEngine) static uint8_t g_nav_storage[sizeof(NavigationEngine)];
+#define g_nav (*reinterpret_cast<NavigationEngine*>(g_nav_storage))
 
 void StartFusionTask(void *argument)
 {
     (void)argument;
-    osDelay(1000);  // 等待传感器启动
 
     /* ── 静态加速度调平（粗对准）──
        采集 3 秒加速度数据，用平均重力矢量估计初始横滚/俯仰。
@@ -47,6 +48,7 @@ void StartFusionTask(void *argument)
         FilterConfig cfg{};
         cfg.discrete_period = 0.01;  // 100 Hz IMU
 
+        new (g_nav_storage) NavigationEngine;  // placement new — FPU/时钟已就绪
         g_nav.Initialize(31.4140, 121.4730, 15.0,
                          roll_init, pitch_init, yaw_init, cfg);
     }

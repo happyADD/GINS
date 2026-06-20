@@ -100,8 +100,8 @@ inline void DiscretizeGamma(Eigen::Matrix<double, 18, 9>& Gamma_out,
     Gamma_out = (I_scratch + 0.5 * F * T_D + 1.0/6.0 * F2_scratch * T_D * T_D) * G * T_D;
 }
 
-inline Vector18d BuildProcessNoiseW9(const FilterConfig& cfg, Second T_D) noexcept {
-    Vector18d W;
+inline void BuildProcessNoiseW9Into(Vector18d& W, const FilterConfig& cfg, Second T_D) noexcept {
+    W.setZero();
     double arc = constants::kPi / (3600.0 * 180.0);
     double g = constants::kGravity0;
     W(0) = 1.0 * arc;   W(1) = 1.0 * arc;   W(2) = 0.5 * arc;

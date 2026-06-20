@@ -11,6 +11,7 @@
 /// 导航引擎：实时单样本处理，无 STL 依赖，全静态分配
 class NavigationEngine {
 public:
+    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     void Initialize(Degree init_lat, Degree init_lon, Meter init_alt,
                     Degree init_roll, Degree init_pitch, Degree init_yaw,
                     const FilterConfig& cfg = FilterConfig{}) {
