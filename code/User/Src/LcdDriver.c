@@ -8,9 +8,10 @@
 #include <stdio.h>
 
 /* ========================================================================== */
-/* 帧缓冲 — 单例，150KB。linker 自动放入 AXI SRAM（DTCM 太小装不下）            */
+/* 帧缓冲 — 单例，150KB。32 字节对齐（Cache Line）。                             */
+/* linker 通过 .ANY (+RW +ZI) 自动放入 AXI SRAM（DTCM 128KB 装不下 150KB）       */
 /* ========================================================================== */
-__attribute__((section(".axisram"), aligned(32))) uint16_t g_lcd_fb[LCD_HEIGHT][LCD_WIDTH];
+__attribute__((aligned(32))) uint16_t g_lcd_fb[LCD_HEIGHT][LCD_WIDTH];
 
 /* ========================================================================== */
 /* 内部状态                                                                    */
