@@ -80,15 +80,19 @@ static void LCD_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t
 /* ========================================================================== */
 /* 带重试的命令发送（用于初始化序列）                                             */
 /* ========================================================================== */
-static LCD_Status_t LCD_SendCommand(uint8_t cmd) {
+static LCD_Status_t LCD_SendCommand(uint8_t cmd, int *had_retry) {
     for (int retry = 0; retry < SPI_RETRY_MAX; retry++) {
-        if (SPI_Tx(&cmd, 1) == HAL_OK) return LCD_STATUS_OK;
+        DC_Cmd();
+        if (SPI_Tx(&cmd, 1) == HAL_OK) {
+            if (retry > 0 && had_retry) *had_retry = 1;
+            return LCD_STATUS_OK;
+        }
         osDelay(1);
     }
     return LCD_STATUS_SPI_TIMEOUT;
 }
 
-static LCD_Status_t LCD_SendCommandData(uint8_t cmd, const uint8_t *data, uint16_t len) {
+static LCD_Status_t LCD_SendCommandData(uint8_t cmd, const uint8_t *data, uint16_t len, int *had_retry) {
     for (int retry = 0; retry < SPI_RETRY_MAX; retry++) {
         DC_Cmd();
         if (SPI_Tx(&cmd, 1) != HAL_OK) { osDelay(1); continue; }
@@ -96,6 +100,7 @@ static LCD_Status_t LCD_SendCommandData(uint8_t cmd, const uint8_t *data, uint16
             DC_Dat();
             if (SPI_Tx((uint8_t *)data, len) != HAL_OK) { osDelay(1); continue; }
         }
+        if (retry > 0 && had_retry) *had_retry = 1;
         return LCD_STATUS_OK;
     }
     return LCD_STATUS_SPI_TIMEOUT;
@@ -107,12 +112,13 @@ static LCD_Status_t LCD_SendCommandData(uint8_t cmd, const uint8_t *data, uint16
 LCD_Status_t LCD_Init(void) {
     g_lcd_state = LCD_INIT;
     g_lcd_err_step = 0;
+    int had_retry = 0;
 
     /* --- [1] 等待 ST7789 上电就绪 --- */
     osDelay(PWRON_DELAY_MS);
 
     /* --- [2] 软件复位 (最多重试 3 次) --- */
-    if (LCD_SendCommand(0x01) != LCD_STATUS_OK) {
+    if (LCD_SendCommand(0x01, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 2;
         return LCD_STATUS_SPI_TIMEOUT;
@@ -120,7 +126,7 @@ LCD_Status_t LCD_Init(void) {
     osDelay(SWRESET_DELAY_MS);
 
     /* --- [3] 退出睡眠 --- */
-    if (LCD_SendCommand(0x11) != LCD_STATUS_OK) {
+    if (LCD_SendCommand(0x11, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 3;
         return LCD_STATUS_SPI_TIMEOUT;
@@ -130,7 +136,7 @@ LCD_Status_t LCD_Init(void) {
     /* --- [4] MADCTL: 竖屏 --- */
     {
         uint8_t d = 0x00;
-        if (LCD_SendCommandData(0x36, &d, 1) != LCD_STATUS_OK) {
+        if (LCD_SendCommandData(0x36, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 4;
             return LCD_STATUS_SPI_TIMEOUT;
@@ -140,7 +146,7 @@ LCD_Status_t LCD_Init(void) {
     /* --- [5] COLMOD: RGB565 --- */
     {
         uint8_t d = 0x05;
-        if (LCD_SendCommandData(0x3A, &d, 1) != LCD_STATUS_OK) {
+        if (LCD_SendCommandData(0x3A, &d, 1, &had_retry) != LCD_STATUS_OK) {
             g_lcd_state = LCD_ERR_HW;
             g_lcd_err_step = 5;
             return LCD_STATUS_SPI_TIMEOUT;
@@ -150,7 +156,7 @@ LCD_Status_t LCD_Init(void) {
     /* --- [6] 电压/时序/伽马配置 --- */
     #define SEND_BLK(cmd, ...) do { \
         uint8_t _b[] = { __VA_ARGS__ }; \
-        if (LCD_SendCommandData(cmd, _b, sizeof(_b)) != LCD_STATUS_OK) { \
+        if (LCD_SendCommandData(cmd, _b, sizeof(_b), &had_retry) != LCD_STATUS_OK) { \
             g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 6; \
             return LCD_STATUS_SPI_TIMEOUT; \
         } \
@@ -170,12 +176,12 @@ LCD_Status_t LCD_Init(void) {
     #undef SEND_BLK
 
     /* --- [7] INVON + DISPON --- */
-    if (LCD_SendCommand(0x21) != LCD_STATUS_OK) {
+    if (LCD_SendCommand(0x21, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 7;
         return LCD_STATUS_SPI_TIMEOUT;
     }
-    if (LCD_SendCommand(0x29) != LCD_STATUS_OK) {
+    if (LCD_SendCommand(0x29, &had_retry) != LCD_STATUS_OK) {
         g_lcd_state = LCD_ERR_HW;
         g_lcd_err_step = 7;
         return LCD_STATUS_SPI_TIMEOUT;
@@ -184,7 +190,7 @@ LCD_Status_t LCD_Init(void) {
     /* --- [8] 背光最后开启 --- */
     HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
 
-    g_lcd_state = LCD_OK;
+    g_lcd_state = had_retry ? LCD_WARN : LCD_OK;
     return LCD_STATUS_OK;
 }
 
