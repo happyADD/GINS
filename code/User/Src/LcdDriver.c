@@ -115,7 +115,7 @@ LCD_Status_t LCD_Init(void) {
     int had_retry = 0;
 
     /* --- [1] 等待 ST7789 上电就绪 --- */
-    osDelay(PWRON_DELAY_MS);
+    /* PWRON_DELAY handled by caller (LcdTask) */
 
     /* --- [2] 软件复位 (最多重试 3 次) --- */
     if (LCD_SendCommand(0x01, &had_retry) != LCD_STATUS_OK) {
@@ -187,8 +187,7 @@ LCD_Status_t LCD_Init(void) {
         return LCD_STATUS_SPI_TIMEOUT;
     }
 
-    /* --- [8] 背光最后开启 --- */
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+    /* --- [8] 背光由调用者 (LcdTask) 控制 --- */
 
     g_lcd_state = had_retry ? LCD_WARN : LCD_OK;
     return LCD_STATUS_OK;
