@@ -74,18 +74,18 @@ private:
     Eigen::Matrix<double, 18, 9>  scratch_G_out_; // 1296 B  DiscretizeGamma 输出（Gamma）
 
     /* ── TimeUpdate ── */
-    Matrix<double,9,9>            scratch_Q_;     // 648 B  过程噪声 Q
+    Eigen::Matrix<double,9,9>       scratch_Q_;     // 648 B  过程噪声 Q
     Vector18d                     scratch_W9_;    // 144 B  BuildProcessNoiseW9 输出
     Matrix18d                     scratch_PhiP_;  // 2592 B Phi*P*Phiᵀ 临时量
-    Matrix<double,18,9>           scratch_GQ_;    // 1296 B G_out*Q 临时量
+    Eigen::Matrix<double,18,9>      scratch_GQ_;    // 1296 B G_out*Q 临时量
 
     /* ── MeasurementUpdate ── */
-    Matrix<double,7,18>           scratch_HP_;    // 1008 B H*P 临时量
-    Matrix<double,7,7>            scratch_S_;     // 392 B  S = H*P*Hᵀ + R
-    Matrix<double,18,7>           scratch_K_;     // 1008 B 卡尔曼增益 K
+    Eigen::Matrix<double,7,18>      scratch_HP_;    // 1008 B H*P 临时量
+    Eigen::Matrix<double,7,7>       scratch_S_;     // 392 B  S = H*P*Hᵀ + R
+    Eigen::Matrix<double,18,7>      scratch_K_;     // 1008 B 卡尔曼增益 K
     Matrix18d                     scratch_I_KH_;  // 2592 B I−K*H 临时量
     Matrix18d                     scratch_IKHP_;  // 2592 B (I−K*H)*P*(I−K*H)ᵀ 临时量
-    Matrix<double,18,7>           scratch_KR_;    // 1008 B K*R 临时量
+    Eigen::Matrix<double,18,7>      scratch_KR_;    // 1008 B K*R 临时量
 
 public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {

@@ -111,5 +111,4 @@ inline void BuildProcessNoiseW9Into(Vector18d& W, const FilterConfig& cfg, Secon
     W(6) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
     W(7) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
     W(8) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
-    return W;
 }
