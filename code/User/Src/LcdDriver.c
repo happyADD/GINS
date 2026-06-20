@@ -36,7 +36,7 @@ static inline void DC_Dat(void) {
 /* 软件 NSS（CS）控制 — 仅用于像素大块连续传输，让 ST7789 保持像素写入模式        */
 /* SPI5 NSS=PH5，CubeMX 设 NSS=Software 后由代码手动操控                          */
 /* ========================================================================== */
-#define NSS_Low()  (GPIOH->BSRR = (uint32_t)GPIO_PIN_5 << 16U)
+#define NSS_Low()  do { GPIOH->BSRR = (uint32_t)GPIO_PIN_5 << 16U; __DSB(); } while(0)
 #define NSS_High() (GPIOH->BSRR = GPIO_PIN_5)
 
 /* ========================================================================== */
@@ -324,11 +324,8 @@ LCD_Status_t LCD_FlushFrameBuffer(void) {
         /* --- 拉低 NSS，开始连续 SPI 会话 --- */
         NSS_Low();
 
-        /* --- 全局 CASET + RASET（全屏 [0,239]×[0,319]）--- */
+        /* --- 全局 CASET + RASET（全屏 [0,239]×[0,319]，含 0x2C）--- */
         LCD_SetAddressWindow(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1);
-
-        /* --- 0x2C 内存写入 + 切到数据模式 --- */
-        LCD_WriteCmd(0x2C);
         DC_Dat();
 
         /* --- 分块发送纯像素数据（HAL_SPI_Transmit uint16_t 限制） --- */
