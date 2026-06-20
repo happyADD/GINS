@@ -53,7 +53,6 @@ struct NavigationState {
     Degree  longitude = 0.0;
     Degree  latitude  = 0.0;
     Meter   altitude  = 0.0;
-    Vector3d w_nbb_prev{0.0, 0.0, 0.0}; // 上一时刻 ω_{nb}^b * T (rad)
 };
 
 // ==================== 18维误差状态 ====================

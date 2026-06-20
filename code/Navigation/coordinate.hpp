@@ -26,21 +26,9 @@ inline Matrix3d EulerToDcmNb(Degree roll, Degree pitch, Degree yaw) noexcept {
 }
 
 inline void DcmToEuler(const Matrix3d& Cnb, Degree& roll, Degree& pitch, Degree& yaw) noexcept {
-    roll  = std::atan(-Cnb(0,2) / Cnb(2,2));
-    pitch = std::atan2( Cnb(1,2), std::sqrt(Cnb(1,0)*Cnb(1,0) + Cnb(1,1)*Cnb(1,1)));
-    yaw   = std::atan( Cnb(1,0) / Cnb(1,1));
-
-    roll  *= constants::kRadToDeg;
-    pitch *= constants::kRadToDeg;
-    yaw   *= constants::kRadToDeg;
-
-    if (Cnb(1,1) < 0)           yaw += 180.0;
-    else if (Cnb(1,0) < 0)      yaw += 360.0;
-
-    if (Cnb(2,2) < 0) {
-        if (Cnb(0,2) > 0) roll = -(180.0 - roll);
-        if (Cnb(0,2) < 0) roll = 180.0 + roll;
-    }
+    roll  = std::atan2(-Cnb(0,2), Cnb(2,2)) * constants::kRadToDeg;
+    pitch = std::atan2( Cnb(1,2), std::sqrt(Cnb(1,0)*Cnb(1,0) + Cnb(1,1)*Cnb(1,1))) * constants::kRadToDeg;
+    yaw   = std::atan2( Cnb(1,0), Cnb(1,1)) * constants::kRadToDeg;
 }
 
 inline Quatd EulerToQuat(Degree roll, Degree pitch, Degree yaw) noexcept {

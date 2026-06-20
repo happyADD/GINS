@@ -3,6 +3,7 @@
 #include "nav_engine.hpp"
 #include "task.h"
 #include "cmsis_compiler.h"
+#include <cmath>
 
 static NavigationEngine g_nav;
 
@@ -11,18 +12,61 @@ void StartFusionTask(void *argument)
     (void)argument;
     osDelay(1000);  // 等待传感器启动
 
-    g_nav.Initialize(31.4140, 121.4730, 15.0,    // lat, lon, alt
-                      0.0, 0.0, 0.0);              // roll, pitch, yaw（粗对准未实现，用零值）
+    /* ── 静态加速度调平（粗对准）──
+       采集 3 秒加速度数据，用平均重力矢量估计初始横滚/俯仰。
+       航向无法从加速度计确定，设为 0。 */
+    {
+        Vector3d accel_sum = Vector3d::Zero();
+        uint32_t  sample_cnt = 0;
+        TickType_t t0 = osKernelGetTickCount();
+        constexpr TickType_t ALIGN_DURATION_MS = 3000;
+        constexpr TickType_t ALIGN_PERIOD_MS   = 10;
+
+        while ((osKernelGetTickCount() - t0) < ALIGN_DURATION_MS) {
+            ImuMsg_t imuBuf;
+            if (xQueueReceive(imuDataQueueHandle, &imuBuf, 0) == pdPASS) {
+                ImuSample s;
+                ImuToSample(imuBuf, s);
+                accel_sum += s.accel;
+                sample_cnt++;
+            }
+            osDelay(ALIGN_PERIOD_MS);
+        }
+
+        double roll_init = 0.0, pitch_init = 0.0, yaw_init = 0.0;
+        if (sample_cnt > 0) {
+            Vector3d accel_avg = accel_sum / (double)sample_cnt;
+            // 横滚（绕 Forward/Y 轴）：atan2(Right, Up)
+            roll_init  = std::atan2(accel_avg(1), accel_avg(2)) * constants::kRadToDeg;
+            // 俯仰（绕 Right/X 轴）：atan2(-Forward, sqrt(Right²+Up²))
+            pitch_init = std::atan2(-accel_avg(0),
+                std::sqrt(accel_avg(1)*accel_avg(1) + accel_avg(2)*accel_avg(2)))
+                * constants::kRadToDeg;
+        }
+
+        FilterConfig cfg{};
+        cfg.discrete_period = 0.01;  // 100 Hz IMU
+
+        g_nav.Initialize(31.4140, 121.4730, 15.0,
+                         roll_init, pitch_init, yaw_init, cfg);
+    }
 
     ImuMsg_t   imuBuf;
     GnssData_t gnssBuf;
     uint32_t   lcdTick = 0, ppsCnt = 0;
+    double     last_t = 0.0;
+    bool       first_imu = true;
 
     for (;;) {
         while (xQueueReceive(imuDataQueueHandle, &imuBuf, 0) == pdPASS) {
             ImuSample s;
             ImuToSample(imuBuf, s);
-            g_nav.ProcessImu(0.01, s.gyro, s.accel);
+            /* 使用真实 IMU 时间戳（秒），防跳变夹持到 [0.001, 0.1] */
+            double dt = first_imu ? 0.01 : (s.timestamp - last_t);
+            if (dt <= 0.0 || dt > 0.1) dt = 0.01;
+            last_t = s.timestamp;
+            first_imu = false;
+            g_nav.ProcessImu(dt, s.gyro, s.accel);
         }
 
         if (xQueueReceive(GNSSDataQueueHandle, &gnssBuf, 0) == pdPASS) {

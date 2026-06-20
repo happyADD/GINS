@@ -63,7 +63,6 @@ public:
         att_updater_.SyncQuaternion(nav_.roll, nav_.pitch, nav_.yaw);
 
         t_since_gps_ = 0.0;
-        gps_received_ = true;
     }
 
     // 查询接口
@@ -86,5 +85,4 @@ private:
     AttitudeUpdater  att_updater_;
     Kalman18StateFilter kf_main_;
     Second           t_since_gps_ = 0.0;
-    bool             gps_received_ = false;
 };
