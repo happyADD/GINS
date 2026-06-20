@@ -1,456 +1,358 @@
 #include "LcdDriver.h"
 #include "LcdFont.h"
+#include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <string.h>
 #include <stdarg.h>
 #include <stdio.h>
 
-#define SPI_TO  100  // SPI 超时 ms
+/* ========================================================================== */
+/* 帧缓冲 — 单例，150KB。linker 自动放入 AXI SRAM（DTCM 太小装不下）            */
+/* ========================================================================== */
+uint16_t g_lcd_fb[LCD_HEIGHT][LCD_WIDTH];
 
-// 超时自动恢复
-static LcdHandle_t *g_lcd = NULL;
-static inline HAL_StatusTypeDef SPI_Tx(uint8_t *p, uint16_t n) {
-    HAL_StatusTypeDef r = HAL_SPI_Transmit(g_lcd->hspi, p, n, SPI_TO);
-    if (r != HAL_OK) { HAL_SPI_DeInit(g_lcd->hspi); HAL_SPI_Init(g_lcd->hspi); }
+/* ========================================================================== */
+/* 内部状态                                                                    */
+/* ========================================================================== */
+static LCD_State_t    g_lcd_state    = LCD_INIT;
+static int            g_lcd_err_step = 0;
+static TaskHandle_t   g_lcd_task     = NULL;   // 用于 vTaskNotifyGiveFromISR
+
+/* ========================================================================== */
+/* DC 引脚控制 — BSRR + __DSB 确保在 NSS 拉低前稳定                             */
+/* ========================================================================== */
+static inline void DC_Cmd(void) {
+    LCD_DC_GPIO_Port->BSRR = (uint32_t)LCD_DC_Pin << 16U;
+    __DSB();
+}
+static inline void DC_Dat(void) {
+    LCD_DC_GPIO_Port->BSRR = LCD_DC_Pin;
+    __DSB();
+}
+
+/* ========================================================================== */
+/* SPI 发送 — 阻塞式，超时自动重配外设（用于命令/参数路径）                      */
+/* ========================================================================== */
+static HAL_StatusTypeDef SPI_Tx(uint8_t *p, uint16_t n) {
+    HAL_StatusTypeDef r = HAL_SPI_Transmit(&hspi5, p, n, SPI_TIMEOUT_MS);
+    if (r != HAL_OK) {
+        HAL_SPI_DeInit(&hspi5);
+        HAL_SPI_Init(&hspi5);
+    }
     return r;
 }
 
-// ============================================================================
-// 底层原子操作（CS 由 SPI 硬件 NSS 自动管理）
-// __DSB 确保 DC 写入在 NSS 拉低前已生效
-// ============================================================================
-
-static inline void DC_Cmd(void)
-{
-    g_lcd->dc_port->BSRR = (uint32_t)g_lcd->dc_pin << 16;
-    __DSB();
-}
-static inline void DC_Data(void)
-{
-    g_lcd->dc_port->BSRR = (uint32_t)g_lcd->dc_pin;
-    __DSB();
-}
-
-static void LCD_WriteCmd(uint8_t cmd)
-{
+/* ========================================================================== */
+/* ST7789 命令原语                                                              */
+/* ========================================================================== */
+static void LCD_WriteCmd(uint8_t cmd) {
     DC_Cmd();
     SPI_Tx(&cmd, 1);
 }
 
-static void LCD_WriteData8(uint8_t data)
-{
-    DC_Data();
+static void LCD_WriteData8(uint8_t data) {
+    DC_Dat();
     SPI_Tx(&data, 1);
 }
 
-static void LCD_WriteData16(uint16_t data)
-{
-    uint8_t buf[] = {(uint8_t)(data >> 8), (uint8_t)(data & 0xFF)};
-    DC_Data();
-    SPI_Tx(buf, 2);
-}
-
-static void LCD_WriteDataBulk(const uint8_t *data, uint32_t len)
-{
-    DC_Data();
+static void LCD_WriteDataBulk(const uint8_t *data, uint32_t len) {
+    DC_Dat();
     SPI_Tx((uint8_t *)data, (uint16_t)len);
 }
 
-// ============================================================================
-// 设置显示视窗
-// ============================================================================
-static void LCD_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
-{
+/* ========================================================================== */
+/* 设置显示视窗（CASET+RASET 合并为一次命令帧）                                  */
+/* ========================================================================== */
+static void LCD_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     uint8_t buf[4];
-    // CASET: 4 参数字节必须在同一 CSX 帧内
     LCD_WriteCmd(0x2A);
-    buf[0] = (uint8_t)(x0 >> 8);
-    buf[1] = (uint8_t)(x0 & 0xFF);
-    buf[2] = (uint8_t)(x1 >> 8);
-    buf[3] = (uint8_t)(x1 & 0xFF);
+    buf[0] = (uint8_t)(x0 >> 8);  buf[1] = (uint8_t)(x0 & 0xFF);
+    buf[2] = (uint8_t)(x1 >> 8);  buf[3] = (uint8_t)(x1 & 0xFF);
     LCD_WriteDataBulk(buf, 4);
-
-    // RASET: 4 参数字节必须在同一 CSX 帧内
     LCD_WriteCmd(0x2B);
-    buf[0] = (uint8_t)(y0 >> 8);
-    buf[1] = (uint8_t)(y0 & 0xFF);
-    buf[2] = (uint8_t)(y1 >> 8);
-    buf[3] = (uint8_t)(y1 & 0xFF);
+    buf[0] = (uint8_t)(y0 >> 8);  buf[1] = (uint8_t)(y0 & 0xFF);
+    buf[2] = (uint8_t)(y1 >> 8);  buf[3] = (uint8_t)(y1 & 0xFF);
     LCD_WriteDataBulk(buf, 4);
-
     LCD_WriteCmd(0x2C);
 }
 
-// ============================================================================
-// 硬件复位
-// ============================================================================
-static void LCD_HardReset(void)
-{
-    if (g_lcd->res_port == NULL || g_lcd->res_pin == 0)
-        return;
-    HAL_GPIO_WritePin(g_lcd->res_port, g_lcd->res_pin, GPIO_PIN_SET);
-    HAL_Delay(10);
-    HAL_GPIO_WritePin(g_lcd->res_port, g_lcd->res_pin, GPIO_PIN_RESET);
-    HAL_Delay(50);
-    HAL_GPIO_WritePin(g_lcd->res_port, g_lcd->res_pin, GPIO_PIN_SET);
-    HAL_Delay(120);
+/* ========================================================================== */
+/* 带重试的命令发送（用于初始化序列）                                             */
+/* ========================================================================== */
+static LCD_Status_t LCD_SendCommand(uint8_t cmd) {
+    for (int retry = 0; retry < SPI_RETRY_MAX; retry++) {
+        if (SPI_Tx(&cmd, 1) == HAL_OK) return LCD_STATUS_OK;
+        osDelay(1);
+    }
+    return LCD_STATUS_SPI_TIMEOUT;
 }
 
-// ============================================================================
-// ST7789 初始化序列
-// ============================================================================
-void LCD_Init(LcdHandle_t *lcd, SPI_HandleTypeDef *hspi)
-{
-    g_lcd = lcd;
-    g_lcd->hspi = hspi;
-    g_lcd->is_busy = false;
-
-    LCD_HardReset();
-
-    // ---------- ST7789 标准初始化 ----------
-    LCD_WriteCmd(0x11); // Sleep Out
-    HAL_Delay(120);
-
-    LCD_WriteCmd(0x36); // MADCTL
-    LCD_WriteData8(0x00);
-
-    LCD_WriteCmd(0x3A); // COLMOD: RGB565
-    LCD_WriteData8(0x05);
-
-    LCD_WriteCmd(0xB2); // PORCTRL
-    {
-        uint8_t buf[] = {0x0C, 0x0C, 0x00, 0x33, 0x33};
-        LCD_WriteDataBulk(buf, sizeof(buf));
+static LCD_Status_t LCD_SendCommandData(uint8_t cmd, const uint8_t *data, uint16_t len) {
+    for (int retry = 0; retry < SPI_RETRY_MAX; retry++) {
+        DC_Cmd();
+        if (SPI_Tx(&cmd, 1) != HAL_OK) { osDelay(1); continue; }
+        if (len > 0) {
+            DC_Dat();
+            if (SPI_Tx((uint8_t *)data, len) != HAL_OK) { osDelay(1); continue; }
+        }
+        return LCD_STATUS_OK;
     }
-
-    LCD_WriteCmd(0xB7); // GCTRL
-    LCD_WriteData8(0x35);
-
-    LCD_WriteCmd(0xBB); // VCOMS
-    LCD_WriteData8(0x19);
-
-    LCD_WriteCmd(0xC0); // LCMCTRL
-    LCD_WriteData8(0x2C);
-
-    LCD_WriteCmd(0xC2); // VDVVRHEN
-    LCD_WriteData8(0x01);
-
-    LCD_WriteCmd(0xC3); // VRHS
-    LCD_WriteData8(0x12);
-
-    LCD_WriteCmd(0xC4); // VDVS
-    LCD_WriteData8(0x20);
-
-    LCD_WriteCmd(0xC6); // FRCTRL2: 60Hz
-    LCD_WriteData8(0x0F);
-
-    LCD_WriteCmd(0xD0); // PWCTRL1
-    {
-        uint8_t buf[] = {0xA4, 0xA1};
-        LCD_WriteDataBulk(buf, sizeof(buf));
-    }
-
-    LCD_WriteCmd(0xE0); // PVGAMCTRL
-    {
-        uint8_t buf[] = {0xD0, 0x04, 0x0D, 0x11, 0x13, 0x2B, 0x3F, 0x54, 0x4C, 0x18, 0x0D, 0x0B, 0x1F, 0x23};
-        LCD_WriteDataBulk(buf, sizeof(buf));
-    }
-
-    LCD_WriteCmd(0xE1); // NVGAMCTRL
-    {
-        uint8_t buf[] = {0xD0, 0x04, 0x0C, 0x11, 0x13, 0x2C, 0x3F, 0x44, 0x51, 0x2F, 0x1F, 0x1F, 0x20, 0x23};
-        LCD_WriteDataBulk(buf, sizeof(buf));
-    }
-
-    LCD_WriteCmd(0x21); // INVON
-    LCD_WriteCmd(0x29); // DISPON
-
-    LCD_SetDirection(g_lcd, LCD_DIR_VERTICAL);
+    return LCD_STATUS_SPI_TIMEOUT;
 }
 
-// ============================================================================
-// 屏幕方向
-// ============================================================================
-void LCD_SetDirection(LcdHandle_t *lcd, LcdDirection_t dir)
-{
-    lcd->dir = dir;
-    LCD_WriteCmd(0x36);
+/* ========================================================================== */
+/* ST7789 初始化序列 (L1 重试, L2 失败累积)                                     */
+/* ========================================================================== */
+LCD_Status_t LCD_Init(void) {
+    g_lcd_state = LCD_INIT;
+    g_lcd_err_step = 0;
 
-    switch (dir)
-    {
-    case LCD_DIR_VERTICAL:
-        LCD_WriteData8(0x00);
-        lcd->width  = LCD_WIDTH;
-        lcd->height = LCD_HEIGHT;
-        break;
-    case LCD_DIR_HORIZONTAL:
-        LCD_WriteData8(0x70);
-        lcd->width = LCD_HEIGHT;
-        lcd->height = LCD_WIDTH;
-        break;
-    case LCD_DIR_VERTICAL_180:
-        LCD_WriteData8(0xC0);
-        lcd->width = LCD_WIDTH;
-        lcd->height = LCD_HEIGHT;
-        break;
-    case LCD_DIR_HORIZONTAL_180:
-        LCD_WriteData8(0xA0);
-        lcd->width = LCD_HEIGHT;
-        lcd->height = LCD_WIDTH;
-        break;
+    /* --- [1] 等待 ST7789 上电就绪 --- */
+    osDelay(PWRON_DELAY_MS);
+
+    /* --- [2] 软件复位 (最多重试 3 次) --- */
+    if (LCD_SendCommand(0x01) != LCD_STATUS_OK) {
+        g_lcd_state = LCD_ERR_HW;
+        g_lcd_err_step = 2;
+        return LCD_STATUS_SPI_TIMEOUT;
     }
+    osDelay(SWRESET_DELAY_MS);
+
+    /* --- [3] 退出睡眠 --- */
+    if (LCD_SendCommand(0x11) != LCD_STATUS_OK) {
+        g_lcd_state = LCD_ERR_HW;
+        g_lcd_err_step = 3;
+        return LCD_STATUS_SPI_TIMEOUT;
+    }
+    osDelay(SLPOUT_DELAY_MS);
+
+    /* --- [4] MADCTL: 竖屏 --- */
+    {
+        uint8_t d = 0x00;
+        if (LCD_SendCommandData(0x36, &d, 1) != LCD_STATUS_OK) {
+            g_lcd_state = LCD_ERR_HW;
+            g_lcd_err_step = 4;
+            return LCD_STATUS_SPI_TIMEOUT;
+        }
+    }
+
+    /* --- [5] COLMOD: RGB565 --- */
+    {
+        uint8_t d = 0x05;
+        if (LCD_SendCommandData(0x3A, &d, 1) != LCD_STATUS_OK) {
+            g_lcd_state = LCD_ERR_HW;
+            g_lcd_err_step = 5;
+            return LCD_STATUS_SPI_TIMEOUT;
+        }
+    }
+
+    /* --- [6] 电压/时序/伽马配置 --- */
+    #define SEND_BLK(cmd, ...) do { \
+        uint8_t _b[] = { __VA_ARGS__ }; \
+        if (LCD_SendCommandData(cmd, _b, sizeof(_b)) != LCD_STATUS_OK) { \
+            g_lcd_state = LCD_ERR_HW; g_lcd_err_step = 6; \
+            return LCD_STATUS_SPI_TIMEOUT; \
+        } \
+    } while(0)
+
+    SEND_BLK(0xB2, 0x0C, 0x0C, 0x00, 0x33, 0x33);   // PORCTRL
+    SEND_BLK(0xB7, 0x35);                             // GCTRL
+    SEND_BLK(0xBB, 0x19);                             // VCOMS
+    SEND_BLK(0xC0, 0x2C);                             // LCMCTRL
+    SEND_BLK(0xC2, 0x01);                             // VDVVRHEN
+    SEND_BLK(0xC3, 0x12);                             // VRHS
+    SEND_BLK(0xC4, 0x20);                             // VDVS
+    SEND_BLK(0xC6, 0x0F);                             // FRCTRL2: 60Hz
+    SEND_BLK(0xD0, 0xA4, 0xA1);                       // PWCTRL1
+    SEND_BLK(0xE0, 0xD0,0x04,0x0D,0x11,0x13,0x2B,0x3F,0x54,0x4C,0x18,0x0D,0x0B,0x1F,0x23);
+    SEND_BLK(0xE1, 0xD0,0x04,0x0C,0x11,0x13,0x2C,0x3F,0x44,0x51,0x2F,0x1F,0x1F,0x20,0x23);
+    #undef SEND_BLK
+
+    /* --- [7] INVON + DISPON --- */
+    if (LCD_SendCommand(0x21) != LCD_STATUS_OK) {
+        g_lcd_state = LCD_ERR_HW;
+        g_lcd_err_step = 7;
+        return LCD_STATUS_SPI_TIMEOUT;
+    }
+    if (LCD_SendCommand(0x29) != LCD_STATUS_OK) {
+        g_lcd_state = LCD_ERR_HW;
+        g_lcd_err_step = 7;
+        return LCD_STATUS_SPI_TIMEOUT;
+    }
+
+    /* --- [8] 背光最后开启 --- */
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+
+    g_lcd_state = LCD_OK;
+    return LCD_STATUS_OK;
 }
 
-// ============================================================================
-// 区域填充（阻塞式）
-// ============================================================================
-void LCD_FillArea(LcdHandle_t *lcd, uint16_t xs, uint16_t ys, uint16_t xe, uint16_t ye, uint16_t color)
-{
-    if (xs >= lcd->width || ys >= lcd->height)
-        return;
-    if (xe >= lcd->width)
-        xe = lcd->width - 1;
-    if (ye >= lcd->height)
-        ye = lcd->height - 1;
+/* ========================================================================== */
+/* 渲染 API — 全部操作 g_lcd_fb，零 SPI                                         */
+/* ========================================================================== */
 
-    uint32_t pixel_count = (uint32_t)(xe - xs + 1) * (ye - ys + 1);
-    LCD_SetAddressWindow(xs, ys, xe, ye);
-
-    uint8_t buf[400];
-    uint16_t chunk = sizeof(buf) / 2;
-    for (uint16_t i = 0; i < chunk; i++)
-    {
-        buf[2 * i] = (uint8_t)(color >> 8);
-        buf[2 * i + 1] = (uint8_t)(color & 0xFF);
-    }
-
-    DC_Data();
-
-    while (pixel_count > 0)
-    {
-        uint32_t n = (pixel_count > chunk) ? chunk : pixel_count;
-        SPI_Tx(buf, (uint16_t)(n * 2));
-        pixel_count -= n;
+void LCD_Clear(uint16_t color) {
+    uint8_t hi = (uint8_t)(color >> 8);
+    uint8_t lo = (uint8_t)(color & 0xFF);
+    uint16_t *p = &g_lcd_fb[0][0];
+    for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * LCD_HEIGHT; i++) {
+        p[i] = (uint16_t)((hi << 8) | lo);
     }
 }
 
-void LCD_Clear(LcdHandle_t *lcd, uint16_t color)
-{
-    LCD_FillArea(lcd, 0, 0, lcd->width - 1, lcd->height - 1, color);
+void LCD_DrawPoint(uint16_t x, uint16_t y, uint16_t color) {
+    if (x >= LCD_WIDTH || y >= LCD_HEIGHT) return;
+    g_lcd_fb[y][x] = color;
 }
 
-void LCD_DrawPoint(LcdHandle_t *lcd, uint16_t x, uint16_t y, uint16_t color)
-{
-    if (x >= lcd->width || y >= lcd->height)
-        return;
-    LCD_SetAddressWindow(x, y, x, y);
-    LCD_WriteData16(color);
+void LCD_FillArea(uint16_t xs, uint16_t ys, uint16_t xe, uint16_t ye, uint16_t color) {
+    if (xs >= LCD_WIDTH || ys >= LCD_HEIGHT) return;
+    if (xe >= LCD_WIDTH)  xe = LCD_WIDTH  - 1;
+    if (ye >= LCD_HEIGHT) ye = LCD_HEIGHT - 1;
+    for (uint16_t y = ys; y <= ye; y++) {
+        for (uint16_t x = xs; x <= xe; x++) {
+            g_lcd_fb[y][x] = color;
+        }
+    }
 }
 
-// ============================================================================
-// 字符/字符串渲染（直接绘制到屏幕，阻塞式）
-// ============================================================================
-void LCD_ShowChar(LcdHandle_t *lcd, uint16_t x, uint16_t y, char ch, uint16_t fg, uint16_t bg, uint8_t size)
-{
-    if (x >= lcd->width || y >= lcd->height) return;
+/* ========================================================================== */
+/* 字符渲染 — 复用 LcdFont.c ASCII 字库，绘制到帧缓冲                           */
+/* ========================================================================== */
+
+/* 获取字库指针（size 值: 12, 16, 20, 24, 32） */
+static const pFONT *LCD_GetFont(uint8_t size) {
+    switch (size) {
+        case 12: return &ASCII_Font12;
+        case 16: return &ASCII_Font16;
+        case 20: return &ASCII_Font20;
+        case 24: return &ASCII_Font24;
+        case 32: return &ASCII_Font32;
+        default: return NULL;
+    }
+}
+
+void LCD_ShowChar(uint16_t x, uint16_t y, char ch,
+                  uint16_t fg, uint16_t bg, uint8_t size) {
+    if (x >= LCD_WIDTH || y >= LCD_HEIGHT) return;
     if (ch < ' ' || ch > '~') return;
 
-    const pFONT *font;
-    switch (size) {
-        case 12: font = &ASCII_Font12; break;
-        case 16: font = &ASCII_Font16; break;
-        case 20: font = &ASCII_Font20; break;
-        case 24: font = &ASCII_Font24; break;
-        case 32: font = &ASCII_Font32; break;
-        default: return;
-    }
+    const pFONT *font = LCD_GetFont(size);
+    if (!font) return;
 
-    if (x + font->Width > lcd->width || y + font->Height > lcd->height) return;
+    uint16_t fw = font->Width;
+    uint16_t fh = font->Height;
+    if (x + fw > LCD_WIDTH || y + fh > LCD_HEIGHT) return;
 
     uint16_t offset = (uint16_t)(ch - ' ') * font->Sizes;
+    uint16_t bytes_per_row = font->Sizes / fh;  // 每行的字节数
 
-    // 参考 lcd_spi_200.c: LSB first, 逐字节填充行优先 buffer
-    static uint8_t row_buf[2048];
-    uint16_t i = 0, w_cnt = 0;
-
-    for (uint16_t idx = 0; idx < font->Sizes; idx++)
-    {
-        uint8_t bits = font->pTable[offset + idx];
-        for (uint8_t bit = 0; bit < 8; bit++)
-        {
-            uint16_t color = (bits & 0x01) ? fg : bg;
-            row_buf[i * 2]     = (uint8_t)(color >> 8);
-            row_buf[i * 2 + 1] = (uint8_t)(color & 0xFF);
-            i++;
-            bits >>= 1;
-            if (++w_cnt == font->Width) { w_cnt = 0; break; }
-        }
-    }
-
-    LCD_SetAddressWindow(x, y, x + font->Width - 1, y + font->Height - 1);
-    DC_Data();
-    SPI_Tx(row_buf, (uint16_t)(i * 2));
-}
-
-void LCD_ShowString(LcdHandle_t *lcd, uint16_t x, uint16_t y, const char *str,
-                    uint16_t fg, uint16_t bg, uint8_t size)
-{
-    while (*str)
-    {
-        if (x + size / 2 > lcd->width)
-        {
-            x = 0;
-            y += size;
-        }
-        if (y + size > lcd->height)
-            break;
-        LCD_ShowChar(lcd, x, y, *str, fg, bg, size);
-        x += size / 2;
-        str++;
-    }
-}
-
-// ============================================================================
-// 绘制图片
-// ============================================================================
-void LCD_DrawImage(LcdHandle_t *lcd, uint16_t x, uint16_t y,
-                   uint16_t w, uint16_t h, const uint8_t *data)
-{
-    if (x + w > lcd->width || y + h > lcd->height)
-        return;
-    LCD_SetAddressWindow(x, y, x + w - 1, y + h - 1);
-    LCD_WriteDataBulk(data, (uint32_t)w * h * LCD_PIXEL_SIZE);
-}
-
-// ============================================================================
-// ★ 异步 DMA 全帧刷新（CS 由硬件 NSS 自动管理）
-// ============================================================================
-void LCD_UpdateFrameAsync(LcdHandle_t *lcd, const uint8_t *frame_buffer)
-{
-    if (lcd->is_busy)
-        return;
-
-    lcd->is_busy = true;
-
-    uint32_t total_bytes = (uint32_t)lcd->width * lcd->height * LCD_PIXEL_SIZE;
-
-    // 设置全屏视窗（所有参数必须合并到一个 CSX 帧内）
-    uint8_t buf[4];
-    LCD_WriteCmd(0x2A);
-    buf[0] = 0;
-    buf[1] = 0;
-    buf[2] = (uint8_t)((lcd->width - 1) >> 8);
-    buf[3] = (uint8_t)((lcd->width - 1) & 0xFF);
-    LCD_WriteDataBulk(buf, 4);
-    LCD_WriteCmd(0x2B);
-    buf[0] = 0;
-    buf[1] = 0;
-    buf[2] = (uint8_t)((lcd->height - 1) >> 8);
-    buf[3] = (uint8_t)((lcd->height - 1) & 0xFF);
-    LCD_WriteDataBulk(buf, 4);
-    LCD_WriteCmd(0x2C);
-
-    // DC=1, 硬件 NSS 将在 HAL_SPI_Transmit_DMA 内自动拉低
-    DC_Data();
-
-    SCB_CleanDCache_by_Addr((uint32_t *)frame_buffer, total_bytes);
-
-    HAL_SPI_Transmit_DMA(lcd->hspi, (uint8_t *)frame_buffer, total_bytes);
-}
-
-// ============================================================================
-// DMA 发送完成回调（硬件 NSS 自动释放，只需清除忙标志）
-// ============================================================================
-void LCD_DMA_TxCpltCallback(SPI_HandleTypeDef *hspi)
-{
-    if (g_lcd != NULL && hspi->Instance == g_lcd->hspi->Instance)
-    {
-        g_lcd->is_busy = false;
-    }
-}
-
-// ============================================================================
-// 帧缓冲直接像素操作（供 LcdTask HUD 渲染使用）
-// ============================================================================
-void FB_DrawChar(uint8_t *fb, uint16_t fw, uint16_t fh,
-                 uint16_t x, uint16_t y, char ch, uint16_t fg, uint16_t bg, uint8_t size)
-{
-    if (x >= fw || y >= fh)
-        return;
-    if (ch < ' ' || ch > '~')
-        return;
-
-    uint8_t bytes_per_char, char_w;
-    const unsigned char *table;
-
-    pFONT *font;
-    switch (size)
-    {
-        case 12:
-            font = &ASCII_Font12;
-            break;
-        case 16:
-            font = &ASCII_Font16;
-            break;
-        case 20:
-            font = &ASCII_Font20;
-            break;
-        case 24:
-            font = &ASCII_Font24;
-            break;
-        case 32:
-            font = &ASCII_Font32;
-            break;
-        default:
-            font = &ASCII_Font32;
-            break;
-    }
-    table = font->pTable;
-    bytes_per_char = font->Sizes;
-    char_w = font->Width;
-
-    uint16_t offset = (uint16_t)(ch - ' ') * bytes_per_char;
-    uint8_t row_bytes = bytes_per_char / size;
-
-    for (uint8_t row = 0; row < size; row++)
-    {
-        for (uint8_t col = 0; col < char_w; col++)
-        {
-            uint16_t byte_idx = offset + (uint16_t)row * row_bytes + (col / 8);
-            uint8_t bit_idx = 7 - (col & 7);
-            uint8_t pixel = (table[byte_idx] >> bit_idx) & 0x01;
-            FB_SetPixel(fb, fw, fh, x + col, y + row, pixel ? fg : bg);
+    for (uint16_t row = 0; row < fh; row++) {
+        for (uint16_t col = 0; col < fw; col++) {
+            uint16_t byte_idx = offset + row * bytes_per_row + (col / 8);
+            uint8_t  bit_idx  = 7 - (col & 7);
+            uint8_t  pixel    = (font->pTable[byte_idx] >> bit_idx) & 0x01;
+            g_lcd_fb[y + row][x + col] = pixel ? fg : bg;
         }
     }
 }
 
-void FB_DrawString(uint8_t *fb, uint16_t fw, uint16_t fh,
-                   uint16_t x, uint16_t y, const char *str,
-                   uint16_t fg, uint16_t bg, uint8_t size)
-{
-    uint8_t step = size / 2;
-    while (*str)
-    {
-        if (x + step > fw)
-        {
-            x = 0;
-            y += size;
-        }
-        if (y + size > fh)
-            break;
-        FB_DrawChar(fb, fw, fh, x, y, *str, fg, bg, size);
+void LCD_ShowString(uint16_t x, uint16_t y, const char *str,
+                    uint16_t fg, uint16_t bg, uint8_t size) {
+    uint8_t step = size / 2;  /* 半角字符宽度 ≈ size/2 */
+    while (*str) {
+        if (x + step > LCD_WIDTH) { x = 0; y += size; }
+        if (y + size > LCD_HEIGHT) break;
+        LCD_ShowChar(x, y, *str, fg, bg, size);
         x += step;
         str++;
     }
 }
 
-void FB_DrawStringF(uint8_t *fb, uint16_t fw, uint16_t fh,
-                    uint16_t x, uint16_t y, uint16_t fg, uint16_t bg, uint8_t size,
-                    const char *fmt, ...)
-{
+void LCD_Printf(uint16_t x, uint16_t y, uint16_t fg, uint16_t bg, uint8_t size,
+                const char *fmt, ...) {
     char buf[64];
     va_list args;
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    FB_DrawString(fb, fw, fh, x, y, buf, fg, bg, size);
+    LCD_ShowString(x, y, buf, fg, bg, size);
+}
+
+/* ========================================================================== */
+/* DMA 异步刷新 — 唯一的 SPI 传输入口                                          */
+/* ========================================================================== */
+LCD_Status_t LCD_FlushFrameBuffer(void) {
+    if (g_lcd_state != LCD_OK && g_lcd_state != LCD_WARN) {
+        return LCD_STATUS_INVALID_ARG;
+    }
+
+    /* CASET + RASET 设置全屏视窗 */
+    uint8_t buf[4];
+
+    /* CASET: 0x2A */
+    LCD_WriteCmd(0x2A);
+    buf[0] = 0;
+    buf[1] = 0;
+    buf[2] = (uint8_t)((LCD_WIDTH - 1) >> 8);
+    buf[3] = (uint8_t)((LCD_WIDTH - 1) & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
+
+    /* RASET: 0x2B */
+    LCD_WriteCmd(0x2B);
+    buf[0] = 0;
+    buf[1] = 0;
+    buf[2] = (uint8_t)((LCD_HEIGHT - 1) >> 8);
+    buf[3] = (uint8_t)((LCD_HEIGHT - 1) & 0xFF);
+    LCD_WriteDataBulk(buf, 4);
+
+    /* 启动像素写入: 0x2C */
+    LCD_WriteCmd(0x2C);
+    DC_Dat();
+
+    /* 缓存一致性：D-Cache clean */
+    SCB_CleanDCache_by_Addr((uint32_t *)g_lcd_fb, sizeof(g_lcd_fb));
+
+    /* 启动 DMA */
+    HAL_StatusTypeDef hal_status = HAL_SPI_Transmit_DMA(&hspi5, (uint8_t *)g_lcd_fb, sizeof(g_lcd_fb));
+    return (hal_status == HAL_OK) ? LCD_STATUS_OK : LCD_STATUS_SPI_TIMEOUT;
+}
+
+/* ========================================================================== */
+/* DMA 发送完成回调（由 HAL_SPI_TxCpltCallback 转发）                            */
+/* 硬件 NSS 由 SPI 外设自动释放，仅需通知 LcdTask                                */
+/* ========================================================================== */
+void LCD_DMA_TxCpltCallback(void) {
+    if (g_lcd_task) {
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+        vTaskNotifyGiveFromISR(g_lcd_task, &xHigherPriorityTaskWoken);
+        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    }
+}
+
+/* ========================================================================== */
+/* 状态查询                                                                    */
+/* ========================================================================== */
+LCD_State_t LCD_GetState(void) { return g_lcd_state; }
+
+const char *LCD_GetErrorString(void) {
+    switch (g_lcd_state) {
+        case LCD_OK:     return "OK";
+        case LCD_INIT:   return "INIT";
+        case LCD_WARN:   return "WARN";
+        case LCD_ERR_HW: {
+            static char err[32];
+            snprintf(err, sizeof(err), "HW_ERR step=%d", g_lcd_err_step);
+            return err;
+        }
+        default: return "UNKNOWN";
+    }
+}
+
+/* ========================================================================== */
+/* 注册 LcdTask 句柄 — 由 LcdTask 在 main 中调用                                */
+/* ========================================================================== */
+void LCD_RegisterTask(TaskHandle_t task) {
+    g_lcd_task = task;
 }

@@ -5,6 +5,7 @@
 #include "main.h"
 #include "spi.h"
 #include "gpio.h"
+#include "FreeRTOS.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus
@@ -49,6 +50,11 @@ const char  *LCD_GetErrorString(void);
 /* DMA 完成回调（由 HAL_SPI_TxCpltCallback 转发调用）                            */
 /* ========================================================================== */
 void LCD_DMA_TxCpltCallback(void);
+
+/* ========================================================================== */
+/* 任务注册（由 LcdTask 调用，用于 DMA 完成通知）                                */
+/* ========================================================================== */
+void LCD_RegisterTask(TaskHandle_t task);
 
 #ifdef __cplusplus
 }
