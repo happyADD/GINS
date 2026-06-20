@@ -16,7 +16,7 @@ uint16_t point1;
 GnssFix_t GnssDataRaw;
 GnssData_t GnssData;
 
-#if 0 // 串口重定向
+#if 1 // 串口重定向（禁用半主机，printf→USART2）
 struct __FILE
 {
     int handle;
