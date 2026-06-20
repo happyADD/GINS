@@ -65,6 +65,7 @@ private:
     ErrorState    err_;
     FilterConfig  config_;
 
+public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {
         double T_D = config_.discrete_period;
         auto F = BuildF(nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
@@ -79,6 +80,7 @@ private:
         err_.P = Phi * err_.P * Phi.transpose() + Gamma * Q * Gamma.transpose();
     }
 
+private:
     void MeasurementUpdate(const MeasurementModel& meas) {
         auto& H = meas.H; auto& R = meas.R; auto& Z = meas.Z;
         Eigen::Matrix<double, 7, 7> S = H * err_.P * H.transpose() + R;
