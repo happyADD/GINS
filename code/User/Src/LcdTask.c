@@ -137,6 +137,12 @@ void StartLCDTask(void *argument) {
     /* 强制 PH6 输出 HIGH — 绕过 HAL，直接寄存器写入验证 GPIOH 硬件 */
     GPIOH->BSRR = GPIO_PIN_6;
 
+    /* 读回 RCC + GPIOH 全部寄存器诊断冷启动硬件状态 */
+    printf("[LCD] AHB4ENR=0x%08lx AHB4RSTR=0x%08lx\n",
+           RCC->AHB4ENR, RCC->AHB4RSTR);
+    printf("[LCD] MODER=0x%08lx OTYPER=0x%08lx OSPEEDR=0x%08lx PUPDR=0x%08lx ODR=0x%08lx\n",
+           GPIOH->MODER, GPIOH->OTYPER, GPIOH->OSPEEDR, GPIOH->PUPDR, GPIOH->ODR);
+
     /* 注册任务句柄（供 ISR 通知使用） */
     LCD_RegisterTask(xTaskGetCurrentTaskHandle());
 
