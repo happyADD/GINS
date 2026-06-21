@@ -134,6 +134,9 @@ void StartLCDTask(void *argument) {
 
     printf("[LCD] Task started\n");
 
+    /* 强制 PH6 输出 HIGH — 绕过 HAL，直接寄存器写入验证 GPIOH 硬件 */
+    GPIOH->BSRR = GPIO_PIN_6;
+
     /* 注册任务句柄（供 ISR 通知使用） */
     LCD_RegisterTask(xTaskGetCurrentTaskHandle());
 
