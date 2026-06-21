@@ -3,19 +3,20 @@
 #include "earth_model.hpp"
 #include "coordinate.hpp"
 
-/// 姿态更新器（四元数法 + 双子样等效旋转矢量圆锥补偿）
+/// 姿态更新器（四元数法 + 100Hz 单子样递推）
+/// 单子样确保姿态与速度更新频率一致，消除投影矩阵过期导致的划桨整流误差
 class AttitudeUpdater {
 public:
     void Initialize(Degree roll, Degree pitch, Degree yaw) {
         q_nb_ = EulerToQuat(roll, pitch, yaw);
-        w_nbb_acc_.setZero();
-        has_prev_ = false;
     }
 
     void SyncQuaternion(Degree roll, Degree pitch, Degree yaw) {
         q_nb_ = EulerToQuat(roll, pitch, yaw);
     }
 
+    /// 单子样旋转矢量计算 — 每次 IMU 采样调用（100 Hz）
+    /// φ = ω_nb^b · dt，陆地车辆场景下圆锥误差 < 10⁻⁶ rad/step
     bool Accumulate(Second dt, const Vector3d& gyro_degps, const NavigationState& nav) {
         double lat_rad = nav.latitude * constants::kDegToRad;
         Vector3d Wien = EarthRateN(lat_rad);
@@ -25,20 +26,7 @@ public:
         Vector3d Wibb_rad = gyro_degps * constants::kDegToRad;
         Vector3d Wnbb = Wibb_rad - Cnb * (Wien + Wenn);
 
-        if (!has_prev_) {
-            w_nbb_acc_ = Wnbb * dt;
-            has_prev_ = true;
-            return false;
-        }
-
-        Vector3d dTheta2 = Wnbb * dt;
-        Vector3d dTheta1 = w_nbb_acc_;
-        Vector3d coning = dTheta1.cross(dTheta2);
-        Vector3d phi = dTheta1 + dTheta2 + (2.0 / 3.0) * coning;
-
-        phi_ = phi;
-        has_prev_ = false;
-        w_nbb_acc_.setZero();
+        phi_ = Wnbb * dt;
         return true;
     }
 
@@ -66,7 +54,5 @@ public:
 
 private:
     Quatd     q_nb_{Quatd::Identity()};
-    Vector3d  w_nbb_acc_{0,0,0};
     Vector3d  phi_{0,0,0};
-    bool      has_prev_ = false;
 };

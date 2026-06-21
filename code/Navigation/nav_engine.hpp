@@ -34,11 +34,13 @@ public:
         Vector3d gyro  = gyro_rfu_degps - imu_corr_.gyro_bias * constants::kRadToDeg;
         Vector3d accel = accel_rfu_mpss - imu_corr_.accel_bias;
 
-        // 姿态更新（双子样，每两步触发）
-        bool do_att = att_updater_.Accumulate(dt, gyro, nav_);
+        // 1. 姿态更新（单子样，每步执行；必须在速度更新前，确保投影矩阵为最新）
+        att_updater_.Accumulate(dt, gyro, nav_);
+        att_updater_.UpdateQuaternion(nav_);
+
+        // 2. 速度与位置更新（此时 nav_.roll / pitch / yaw 已是最新）
         VelocityUpdate(dt, accel, nav_);
         PositionUpdate(dt, nav_);
-        if (do_att) att_updater_.UpdateQuaternion(nav_);
 
         // 航向归一化
         while (nav_.yaw > 360.0) nav_.yaw -= 360.0;
@@ -48,22 +50,18 @@ public:
         {
             Matrix3d Cnb = EulerToDcmNb(nav_.roll, nav_.pitch, nav_.yaw);
             Vector3d Fn_proj = Cnb.transpose() * accel;
-            kf_main_.TimeUpdate(nav_, Fn_proj);
+            kf_main_.TimeUpdate(nav_, Fn_proj, dt);
         }
 
         t_since_gps_ += dt;
     }
 
-    /// 每个 GPS 样本调用一次（2 Hz），有有效数据时触发 KF
+    /// 每个 GPS 样本调用一次（2 Hz），仅做量测更新（TimeUpdate 由 ProcessImu 驱动）
     void ProcessGps(const GpsMeasurement& gps) {
         if (!gps.valid) return;
 
-        // 比力投影（用于 Fn 矩阵）
-        Matrix3d Cnb = EulerToDcmNb(nav_.roll, nav_.pitch, nav_.yaw);
-        Vector3d Fn_proj = Cnb.transpose() * (Vector3d{0,0,-constants::kGravity0}); // 简化：用重力替代
-
         ImuCorrection kf_corr;
-        kf_main_.Process(nav_, Fn_proj, gps, kf_corr);
+        kf_main_.ProcessMeasurementOnly(nav_, gps, kf_corr);
 
         // 闭环反馈校正
         ApplyCorrection(kf_main_.error_state().x, nav_, imu_corr_);

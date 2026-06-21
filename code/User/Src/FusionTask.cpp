@@ -46,7 +46,7 @@ void StartFusionTask(void *argument)
         }
 
         FilterConfig cfg{};
-        cfg.discrete_period = 0.01;  // 100 Hz IMU
+        cfg.discrete_period = 0.1;  // 10 Hz IMU
 
         new (g_nav_storage) NavigationEngine;  // placement new — FPU/时钟已就绪
         g_nav.Initialize(31.4140, 121.4730, 15.0,
@@ -56,6 +56,7 @@ void StartFusionTask(void *argument)
     ImuMsg_t   imuBuf;
     GnssData_t gnssBuf;
     uint32_t   lcdTick = 0, ppsCnt = 0;
+    uint8_t    imu_rate = 0;
     double     last_t = 0.0;
     bool       first_imu = true;
 
@@ -64,14 +65,16 @@ void StartFusionTask(void *argument)
             ImuSample s;
             ImuToSample(imuBuf, s);
             /* 使用真实 IMU 时间戳（秒），防跳变夹持到 [0.001, 0.1] */
-            double dt = first_imu ? 0.01 : (s.timestamp - last_t);
-            if (dt <= 0.0 || dt > 0.1) dt = 0.01;
+            double dt = first_imu ? 0.1 : (s.timestamp - last_t);
+            if (dt <= 0.0 || dt > 0.5) dt = 0.1;
             last_t = s.timestamp;
             first_imu = false;
+            imu_rate = (uint8_t)(1.0 / dt);
             g_nav.ProcessImu(dt, s.gyro, s.accel);
         }
 
         if (xQueueReceive(GNSSDataQueueHandle, &gnssBuf, 0) == pdPASS) {
+						if(gnssBuf.N_S == 0x00 || gnssBuf.E_W == 0x00) continue;
             GpsMeasurement g;
             GnssToGps(gnssBuf, g);
             g_nav.ProcessGps(g);
@@ -93,7 +96,7 @@ void StartFusionTask(void *argument)
             g_nav_display.vu = (float)vel(2);
             g_nav_display.std_att  = (float)g_nav.std_att_deg();
             g_nav_display.std_pos  = (float)g_nav.std_pos_m();
-            g_nav_display.imu_rate = 100;
+            g_nav_display.imu_rate = imu_rate;
             g_nav_display.pps_count = ppsCnt;
             __DMB();
             osSemaphoreRelease(LcdSemHandleHandle);

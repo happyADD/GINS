@@ -23,7 +23,7 @@ namespace constants {
     constexpr double kRe        = 6378137.0;
     constexpr double kF         = 1.0 / 298.257;
     constexpr double kWie       = 7.292115147e-5;  // rad/s
-    constexpr double kGravity0  = 9.7803698;        // m/s²
+    constexpr double kGravity0  = 9.8403698;        // m/s²
     constexpr double kPi        = 3.141592653589793;
 }
 
@@ -90,13 +90,12 @@ struct FilterConfig {
     double  gps_pos_std_up    = 0.1;
     double  gps_vel_std       = 0.2;
 
-    double  lateral_vel_std   = 0.028;
-    double  zupt_vel_std      = 0.001;
+    // NHC / ZUPT 配置已移除 — 量测模型降维至 6 维（位置3 + 速度3）
 };
 
 // ==================== 量测模型 ====================
 struct MeasurementModel {
-    Eigen::Matrix<double, 7, 18> H = Eigen::Matrix<double, 7, 18>::Zero();
-    Eigen::Matrix<double, 7, 7>  R = Eigen::Matrix<double, 7, 7>::Zero();
-    Eigen::Matrix<double, 7, 1>  Z = Eigen::Matrix<double, 7, 1>::Zero();
+    Eigen::Matrix<double, 6, 18> H = Eigen::Matrix<double, 6, 18>::Zero();
+    Eigen::Matrix<double, 6, 6>  R = Eigen::Matrix<double, 6, 6>::Zero();
+    Eigen::Matrix<double, 6, 1>  Z = Eigen::Matrix<double, 6, 1>::Zero();
 };

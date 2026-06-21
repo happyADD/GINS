@@ -44,7 +44,7 @@ public:
 
     void Process(const NavigationState& nav, const Vector3d& Fn_proj,
                  const GpsMeasurement& gps, ImuCorrection& out_correction) {
-        TimeUpdate(nav, Fn_proj);
+        TimeUpdate(nav, Fn_proj, config_.discrete_period);
         if (gps.valid) {
             auto meas = BuildMeasurement(nav, gps);
             MeasurementUpdate(meas);
@@ -53,6 +53,22 @@ public:
         out_correction.gyro_bias(0) = err_.x(9)  + err_.x(12);
         out_correction.gyro_bias(1) = err_.x(10) + err_.x(13);
         out_correction.gyro_bias(2) = err_.x(11) + err_.x(14);
+        out_correction.accel_bias(0) = err_.x(15);
+        out_correction.accel_bias(1) = err_.x(16);
+        out_correction.accel_bias(2) = err_.x(17);
+    }
+
+    /// 仅执行量测更新与偏差提取，不执行时间预测（由 ProcessImu 驱动 TimeUpdate）
+    void ProcessMeasurementOnly(const NavigationState& nav, const GpsMeasurement& gps,
+                                ImuCorrection& out_correction) {
+        if (gps.valid) {
+            auto meas = BuildMeasurement(nav, gps);
+            MeasurementUpdate(meas);
+        }
+        ComputeStdDev(nav);
+        out_correction.gyro_bias(0)  = err_.x(9)  + err_.x(12);
+        out_correction.gyro_bias(1)  = err_.x(10) + err_.x(13);
+        out_correction.gyro_bias(2)  = err_.x(11) + err_.x(14);
         out_correction.accel_bias(0) = err_.x(15);
         out_correction.accel_bias(1) = err_.x(16);
         out_correction.accel_bias(2) = err_.x(17);
@@ -80,16 +96,16 @@ private:
     Eigen::Matrix<double,18,9>      scratch_GQ_;    // 1296 B G_out*Q 临时量
 
     /* ── MeasurementUpdate ── */
-    Eigen::Matrix<double,7,18>      scratch_HP_;    // 1008 B H*P 临时量
-    Eigen::Matrix<double,7,7>       scratch_S_;     // 392 B  S = H*P*Hᵀ + R
-    Eigen::Matrix<double,18,7>      scratch_K_;     // 1008 B 卡尔曼增益 K
+    Eigen::Matrix<double,6,18>      scratch_HP_;    // 864 B H*P 临时量
+    Eigen::Matrix<double,6,6>       scratch_S_;     // 288 B  S = H*P*Hᵀ + R
+    Eigen::Matrix<double,18,6>      scratch_K_;     // 864 B 卡尔曼增益 K
     Matrix18d                     scratch_I_KH_;  // 2592 B I−K*H 临时量
     Matrix18d                     scratch_IKHP_;  // 2592 B (I−K*H)*P*(I−K*H)ᵀ 临时量
-    Eigen::Matrix<double,18,7>      scratch_KR_;    // 1008 B K*R 临时量
+    Eigen::Matrix<double,18,6>      scratch_KR_;    // 864 B K*R 临时量
 
 public:
-    void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj) {
-        double T_D = config_.discrete_period;
+    void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj, Second dt) {
+        double T_D = dt;
 
         BuildFInto(scratch_F_, nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
         BuildGInto(scratch_G_in_, nav.roll, nav.pitch, nav.yaw);
@@ -146,13 +162,6 @@ private:
         m.Z.segment<3>(3) = nav.velo_ned - gps.velo_ned;
         m.R.block<3,3>(3,3) = Matrix3d::Identity() * (0.2 * 0.2);
 
-        // 侧向速度约束
-        Matrix3d Cnb = EulerToDcmNb(nav.roll, nav.pitch, nav.yaw);
-        Vector3d Vb = Cnb * nav.velo_ned;
-        m.H(6,0) = 0.0;  m.H(6,1) = Vb(2);  m.H(6,2) = -Vb(1);
-        m.H(6,3) = Cnb(0,0);  m.H(6,4) = Cnb(0,1);  m.H(6,5) = 0.0;
-        m.Z(6) = Vb(0);
-        m.R(6,6) = 0.028 * 0.028;
         return m;
     }
 

@@ -6,6 +6,7 @@
 uint8_t imuUartRxBuffer[1];
 uint8_t imuBuff[IMU_BUFFER_MAX];
 volatile uint8_t isReceiveCplt = 0;
+static volatile uint32_t g_imu_isr_timestamp = 0;  // ISR 捕获的 IMU 帧到达时间戳
 ImuMsg_t newImuMsg; // 解析后的IMU数据（实体，非指针）
 
 // GNSS
@@ -145,6 +146,7 @@ void ParseGpsBuffer(void)
 }
 void ParseImuBuffer(void)
 {
+    __DMB();  // 确保读取 imuBuff 前强制从主存拉取最新数据
 
     uint8_t *head = imuBuff + 5, *tail = imuBuff + 5 + imuBuff[4];
     while (head < tail)
@@ -173,7 +175,7 @@ void ParseImuBuffer(void)
             head += 4;
             break;
         }
-    newImuMsg.Timestamp = osKernelGetTickCount();
+    newImuMsg.Timestamp = g_imu_isr_timestamp;
     isReceiveCplt = 0;
 }
 void SensorTask(void *argument)
@@ -238,7 +240,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
                     {
                         if (frameLen > 0 && receiveCnt == frameLen)
                         {
+                            __DMB();  // 确保 imuBuff 写入对主存可见
                             isReceiveCplt = 1;
+                            g_imu_isr_timestamp = xTaskGetTickCountFromISR();  // ISR 内精确时间戳
                             receiveCnt = 0;
                             frameLen = 0;
                             temp = 0;
