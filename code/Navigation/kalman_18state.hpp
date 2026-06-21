@@ -4,6 +4,7 @@
 #include "coordinate.hpp"
 #include "system_model.hpp"
 #include <cmath>
+#include "DebugLog.h"
 
 class Kalman18StateFilter {
 public:
@@ -41,6 +42,10 @@ public:
         err_.P = Xerr0.array().square().matrix().asDiagonal();
         err_.x.setZero();
         ComputeStdDev(init_nav);
+        NAV_LOG(LOG_LVL_INFO, "KF init: P_diag(att)=%.2e vel=%.2e pos=%.2e",
+                std::sqrt(err_.P(0,0) + err_.P(1,1) + err_.P(2,2)),
+                std::sqrt(err_.P(3,3) + err_.P(4,4) + err_.P(5,5)),
+                std::sqrt(err_.P(6,6) + err_.P(7,7) + err_.P(8,8)));
     }
 
     /// 仅执行量测更新与偏差提取，不执行时间预测（由 ProcessImu 驱动 TimeUpdate）

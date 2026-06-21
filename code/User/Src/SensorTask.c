@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "cmsis_os.h"
 #include <math.h>
+#include "DebugLog.h"
 // 串口接收配置
 #define IMU_BUFFER_MAX 266
 uint8_t imuUartRxBuffer[1];
@@ -39,7 +40,7 @@ int fputc(int ch, FILE *f)
 
 void ErrorLog(int num)
 {
-    printf("ERROR%d\r\n", num);
+    SENSOR_LOG(LOG_LVL_ERROR, "Error #%d", num);
 }
 
 inline void CopyGpsFieldNumber(uint8_t *dst, size_t dstSize, const char *src, size_t srcLen)
@@ -107,7 +108,7 @@ void ParseGpsBuffer(void)
         if (i == 0)
         {
             if ((subString = strstr(GnssDataRaw.GPS_Buffer, ",")) == NULL)
-                ErrorLog(1);
+                ErrorLog(1);  /* GPS buffer首逗号缺失 */
         }
         else
         {
@@ -178,7 +179,7 @@ void ParseGpsBuffer(void)
             }
             else
             {
-                ErrorLog(2);
+                ErrorLog(2);  /* GPS字段缺失 */
             }
         }
     }
@@ -193,6 +194,10 @@ void ParseGpsBuffer(void)
             GnssDataRaw.velo_n = speed_mps * cosf(course_rad);
         }
         toGnssData(&GnssData, &GnssDataRaw);
+        SENSOR_LOG(LOG_LVL_INFO, "GNSS %s: lat=%.6f lon=%.6f ve=%.2f vn=%.2f",
+                   is_rmc ? "RMC" : "GGA",
+                   GnssData.latitude, GnssData.longitude,
+                   GnssData.velo_e, GnssData.velo_n);
     }
 }
 void ParseImuBuffer(void)

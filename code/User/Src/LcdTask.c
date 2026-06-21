@@ -4,6 +4,7 @@
 #include "cmsis_os.h"
 #include <string.h>
 #include <stdio.h>
+#include "DebugLog.h"
 
 /* ========================================================================== */
 /* 共享数据(LcdSemHandleHandle 声明来自 LcdTask.h)                               */
@@ -132,30 +133,8 @@ void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi) {
 void StartLCDTask(void *argument) {
     (void)argument;
 
-    printf("[LCD] Task started\n");
-
-    /* 强制 PH6 输出 HIGH — 绕过 HAL，直接寄存器写入验证 GPIOH 硬件 */
-    GPIOH->BSRR = GPIO_PIN_6;
-
-    /* 读回 RCC + GPIOH 全部寄存器诊断冷启动硬件状态 */
-    printf("[LCD] AHB4ENR=0x%08lx AHB4RSTR=0x%08lx\n",
-           RCC->AHB4ENR, RCC->AHB4RSTR);
-    printf("[LCD] MODER=0x%08lx OTYPER=0x%08lx OSPEEDR=0x%08lx PUPDR=0x%08lx ODR=0x%08lx\n",
-           GPIOH->MODER, GPIOH->OTYPER, GPIOH->OSPEEDR, GPIOH->PUPDR, GPIOH->ODR);
-
     /* 注册任务句柄（供 ISR 通知使用） */
     LCD_RegisterTask(xTaskGetCurrentTaskHandle());
-
-    /* 诊断 P1: 慢闪 2 次 = 任务已启动 */
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-    osDelay(200);
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-    osDelay(200);
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-    osDelay(200);
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-    osDelay(200);
-    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
 
     /* ============ 阶段 1: 初始化序列 ============ */
 
@@ -167,34 +146,16 @@ void StartLCDTask(void *argument) {
     /* [2] 执行 ST7789 初始化 */
     LCD_Status_t init_result = LCD_Init();
     if (init_result != LCD_STATUS_OK) {
-        printf("[LCD] Init FAILED: %s\n", LCD_GetErrorString());
+        LCD_LOG(LOG_LVL_ERROR, "Init FAILED: %s", LCD_GetErrorString());
         init_ok = false;
-        /* 诊断 P2a: 长灭 800ms = LCD_Init 失败 */
-        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-        osDelay(800);
-        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-    } else {
-        /* 诊断 P2b: 快闪 3 次 = LCD_Init 成功 */
-        for (int k = 0; k < 3; ++k) {
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-            osDelay(100);
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-            osDelay(100);
-        }
-        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
     }
 
-    /* [3] 链路验证: 全红帧 → DMA（诊断用，确认 SPI 数据到达 ST7789） */
+    /* [3] 链路验证: 全黑帧 → DMA */
     if (init_ok) {
-        LCD_Clear(COLOR_RED);
+        memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
         if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
-            printf("[LCD] Probe DMA failed\n");
+            LCD_LOG(LOG_LVL_ERROR, "Probe DMA failed");
             init_ok = false;
-        } else {
-            /* 诊断 P3: 灭 500ms 再亮 = probe 帧发送成功 */
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-            osDelay(500);
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
         }
     }
 
@@ -203,20 +164,13 @@ void StartLCDTask(void *argument) {
         memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
         DrawStaticFrame();
         if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
-            printf("[LCD] Static frame DMA failed\n");
+            LCD_LOG(LOG_LVL_ERROR, "Static frame DMA failed");
             init_ok = false;
         }
     }
 
     if (!init_ok) {
-        /* 诊断 P4: 快闪 5 次 = 进入了失败分支 */
-        for (int k = 0; k < 5; ++k) {
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
-            osDelay(100);
-            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
-            osDelay(100);
-        }
-        printf("[LCD] Init sequence failed. Task suspended.\n");
+        LCD_LOG(LOG_LVL_ERROR, "Init sequence failed, task suspended");
         vTaskSuspend(NULL);
     }
 
@@ -242,7 +196,7 @@ void StartLCDTask(void *argument) {
 
         /* 唯一 SPI DMA 入口 — 将帧缓冲发送到 ST7789 */
         if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
-            printf("[LCD] Flush DMA error\n");
+            LCD_LOG(LOG_LVL_ERROR, "Flush DMA error");
         }
 
         /* 等待 DMA 完成通知（可选，当前使用阻塞 SPI 无需等待） */

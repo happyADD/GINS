@@ -4,6 +4,8 @@
 #include "task.h"
 #include "cmsis_compiler.h"
 #include <cmath>
+#include "DebugLog.h"
+#include "JustFloat.h"
 
 /* 静态存储 + placement new — 防止全局初始化在 FPU/时钟就绪前执行 */
 alignas(NavigationEngine) static uint8_t g_nav_storage[sizeof(NavigationEngine)];
@@ -49,6 +51,8 @@ void StartFusionTask(void *argument)
         g_nav.Initialize(config::initial::kLatitude, config::initial::kLongitude,
                          config::initial::kAltitude,
                          roll_init, pitch_init, yaw_init);
+        FUSION_LOG(LOG_LVL_INFO, "Align done: roll=%.2f pitch=%.2f yaw=%.2f samples=%lu",
+                   roll_init, pitch_init, yaw_init, (unsigned long)sample_cnt);
     }
 
     ImuMsg_t   imuBuf;
@@ -100,6 +104,9 @@ void StartFusionTask(void *argument)
             g_nav.ProcessGps(g);
             ppsCnt++;
             g_nav_display.gps_valid = 1;
+            FUSION_LOG(LOG_LVL_DEBUG, "GPS inj: lat=%.6f lon=%.6f ve=%.2f vn=%.2f imu=%.1f",
+                       g.latitude, g.longitude, g.velo_ned(0), g.velo_ned(1),
+                       1.0 / (last_t > 0.0 ? (g.timestamp - last_t) : config::timing::kImuDtDefault_s));
         }
 
         if (++lcdTick >= config::timing::kLcdUpdatePeriod) {
@@ -120,6 +127,15 @@ void StartFusionTask(void *argument)
             g_nav_display.pps_count = ppsCnt;
             __DMB();
             osSemaphoreRelease(LcdSemHandleHandle);
+
+#if !LOG_MASTER_ENABLE && NAV_STREAM_ENABLE
+            /* 日志静默时: 输出 JustFloat 二进制导航帧 (14×f32 + tail, 60B) */
+            {
+                uint8_t frame[NAV_FRAME_BYTES];
+                NavToFrame(&g_nav_display, frame);
+                JustFloatSend(frame, NAV_FRAME_BYTES);
+            }
+#endif
         }
 
         osDelay((TickType_t)config::timing::kMainLoopDelay_ms);  // 200 Hz 轮询

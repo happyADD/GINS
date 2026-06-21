@@ -26,7 +26,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "DebugLog.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -83,14 +83,16 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  SYS_LOG(LOG_LVL_INFO, "HAL init done");
   /* USER CODE END Init */
 
   /* Configure the system clock */
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  /* I/O 补偿使能 — 冷启动 GPIO 可靠输出所必需 (STM32H7) */
+  HAL_EnableCompensationCell();
+  SYS_LOG(LOG_LVL_INFO, "SysClock ready, I/O comp enabled");
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -110,6 +112,7 @@ int main(void)
      确保 ST7789 在 LcdTask 拿到控制权前处于非选中状态。 */
   HAL_GPIO_WritePin(LCD_CS_GPIO_Port, LCD_CS_Pin, GPIO_PIN_SET);
 
+  SYS_LOG(LOG_LVL_INFO, "Peripherals init done, starting scheduler");
   /* USER CODE END 2 */
 
   /* Init scheduler */
