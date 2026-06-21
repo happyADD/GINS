@@ -135,6 +135,17 @@ void StartLCDTask(void *argument) {
     /* 注册任务句柄（供 ISR 通知使用） */
     LCD_RegisterTask(xTaskGetCurrentTaskHandle());
 
+    /* 诊断 P1: 慢闪 2 次 = 任务已启动 */
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+    osDelay(200);
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+    osDelay(200);
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+    osDelay(200);
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+    osDelay(200);
+    HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+
     /* ============ 阶段 1: 初始化序列 ============ */
 
     /* [1] 等待 ST7789 上电稳定 */
@@ -147,14 +158,32 @@ void StartLCDTask(void *argument) {
     if (init_result != LCD_STATUS_OK) {
         printf("[LCD] Init FAILED: %s\n", LCD_GetErrorString());
         init_ok = false;
+        /* 诊断 P2a: 长灭 800ms = LCD_Init 失败 */
+        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+        osDelay(800);
+        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+    } else {
+        /* 诊断 P2b: 快闪 3 次 = LCD_Init 成功 */
+        for (int k = 0; k < 3; ++k) {
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+            osDelay(100);
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+            osDelay(100);
+        }
+        HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
     }
 
-    /* [3] 链路验证: 全黑帧 → DMA */
+    /* [3] 链路验证: 全红帧 → DMA（诊断用，确认 SPI 数据到达 ST7789） */
     if (init_ok) {
-        memset(g_lcd_fb, 0x00, sizeof(g_lcd_fb));
+        LCD_Clear(COLOR_RED);
         if (LCD_FlushFrameBuffer() != LCD_STATUS_OK) {
             printf("[LCD] Probe DMA failed\n");
             init_ok = false;
+        } else {
+            /* 诊断 P3: 灭 500ms 再亮 = probe 帧发送成功 */
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+            osDelay(500);
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
         }
     }
 
@@ -169,6 +198,13 @@ void StartLCDTask(void *argument) {
     }
 
     if (!init_ok) {
+        /* 诊断 P4: 快闪 5 次 = 进入了失败分支 */
+        for (int k = 0; k < 5; ++k) {
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_SET);
+            osDelay(100);
+            HAL_GPIO_WritePin(LCD_BL_GPIO_Port, LCD_BL_Pin, GPIO_PIN_RESET);
+            osDelay(100);
+        }
         printf("[LCD] Init sequence failed. Task suspended.\n");
         vTaskSuspend(NULL);
     }
