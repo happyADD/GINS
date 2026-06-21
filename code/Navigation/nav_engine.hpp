@@ -13,8 +13,7 @@ class NavigationEngine {
 public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     void Initialize(Degree init_lat, Degree init_lon, Meter init_alt,
-                    Degree init_roll, Degree init_pitch, Degree init_yaw,
-                    const FilterConfig& cfg = FilterConfig{}) {
+                    Degree init_roll, Degree init_pitch, Degree init_yaw) {
         nav_.latitude  = init_lat;
         nav_.longitude = init_lon;
         nav_.altitude  = init_alt;
@@ -24,7 +23,7 @@ public:
         nav_.velo_ned.setZero();
 
         att_updater_.Initialize(init_roll, init_pitch, init_yaw);
-        kf_main_.Initialize(nav_, cfg);
+        kf_main_.Initialize(nav_);
     }
 
     /// 每个 IMU 样本调用一次（10 Hz）
@@ -45,8 +44,8 @@ public:
         PositionUpdate(dt, nav_);
 
         // 航向归一化
-        while (nav_.yaw > 360.0) nav_.yaw -= 360.0;
-        while (nav_.yaw < 0.0)   nav_.yaw += 360.0;
+        while (nav_.yaw > config::stability::kYawMax) nav_.yaw -= 360.0;
+        while (nav_.yaw < config::stability::kYawMin) nav_.yaw += 360.0;
 
         // KF 时间更新 — 每 IMU 步预测，确保 P 按实际 dt 增长
         {

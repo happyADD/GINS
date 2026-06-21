@@ -33,7 +33,9 @@ public:
     void UpdateQuaternion(NavigationState& nav) {
         double phi0 = phi_.norm();
         double c_q = std::cos(phi0 * 0.5);
-        double d_q = (phi0 < 1.0e-15) ? 0.5 : std::sin(phi0 * 0.5) / phi0;
+        double d_q = (phi0 < config::stability::kQuatNormThreshold)
+                         ? 0.5
+                         : std::sin(phi0 * 0.5) / phi0;
 
         Eigen::Matrix4d Omega = Eigen::Matrix4d::Zero();
         Omega(0,1) = -phi_(0); Omega(0,2) = -phi_(1); Omega(0,3) = -phi_(2);

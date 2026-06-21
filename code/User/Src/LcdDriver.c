@@ -36,8 +36,8 @@ static inline void DC_Dat(void) {
 /* 软件 NSS（CS）控制 — 仅用于像素大块连续传输，让 ST7789 保持像素写入模式        */
 /* SPI5 NSS=PH5，CubeMX 设 NSS=Software 后由代码手动操控                          */
 /* ========================================================================== */
-#define NSS_Low()  do { GPIOH->BSRR = (uint32_t)GPIO_PIN_5 << 16U; __DSB(); } while(0)
-#define NSS_High() (GPIOH->BSRR = GPIO_PIN_5)
+#define NSS_Low()  do { LCD_CS_GPIO_Port->BSRR = (uint32_t)LCD_CS_Pin << 16U; __DSB(); } while(0)
+#define NSS_High() (LCD_CS_GPIO_Port->BSRR = LCD_CS_Pin)
 
 /* ========================================================================== */
 /* SPI 发送 — 阻塞式，超时自动重配外设（用于命令/参数路径）                      */

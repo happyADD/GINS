@@ -1,5 +1,5 @@
 #include "SensorTask.h"
-
+#include <stdlib.h>
 #include "cmsis_os.h"
 #include <math.h>
 // 串口接收配置
@@ -94,12 +94,13 @@ void ParseGpsBuffer(void)
     char *subStringNext;
     char i = 0;
 
-    /* 从 buffer 头识别 NMEA 语句类型 */
-    bool is_rmc = (GnssDataRaw.GPS_Buffer[3] == 'R');
+    /* 更鲁棒的语句识别 — 兼容 $GPRMC, $GNRMC 等多星座前缀 */
+    bool is_rmc = (strstr(GnssDataRaw.GPS_Buffer, "RMC") != NULL);
     float speed_knots = 0.0f;
     float course_deg   = 0.0f;
 
     GnssDataRaw.isGetData = false;
+    GnssDataRaw.isParseData = false;
     int max_i = is_rmc ? 10 : 9;
     for (i = 0; i <= max_i; i++)
     {
@@ -174,7 +175,6 @@ void ParseGpsBuffer(void)
                 }
                 subString = subStringNext;
                 GnssDataRaw.isParseData = true;
-                toGnssData(&GnssData, &GnssDataRaw);
             }
             else
             {
@@ -183,13 +183,15 @@ void ParseGpsBuffer(void)
         }
     }
 
-    /* GPRMC: 用 speed/course 计算 V_e, V_n */
-    if (is_rmc) {
-        const float kts_to_mps = 0.5144444f;
-        float speed_mps = speed_knots * kts_to_mps;
-        float course_rad = course_deg * 0.0174532925f;
-        GnssDataRaw.velo_e = speed_mps * sinf(course_rad);
-        GnssDataRaw.velo_n = speed_mps * cosf(course_rad);
+    /* 统一出口：所有字段解析完成 + RMC 速度解算完毕后，仅向外界推送一次 */
+    if (GnssDataRaw.isParseData) {
+        if (is_rmc && GnssDataRaw.isUsefull) {
+            const float kts_to_mps = 0.5144444f;
+            float speed_mps = speed_knots * kts_to_mps;
+            float course_rad = course_deg * 0.0174532925f;
+            GnssDataRaw.velo_e = speed_mps * sinf(course_rad);
+            GnssDataRaw.velo_n = speed_mps * cosf(course_rad);
+        }
         toGnssData(&GnssData, &GnssDataRaw);
     }
 }

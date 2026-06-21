@@ -102,6 +102,11 @@ int main(void)
   MX_SPI5_Init();
   /* USER CODE BEGIN 2 */
 
+  /* CubeMX gpio.c 将 LCD_CS 初始设为 GPIO_PIN_RESET。
+     在所有外设初始化完毕后、RTOS 调度器启动前，显式拉高 CS，
+     确保 ST7789 在 LcdTask 拿到控制权前处于非选中状态。 */
+  HAL_GPIO_WritePin(LCD_CS_GPIO_Port, LCD_CS_Pin, GPIO_PIN_SET);
+
   /* USER CODE END 2 */
 
   /* Init scheduler */

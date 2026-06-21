@@ -16,15 +16,18 @@ using Degree    = double;
 using Meter     = double;
 using Second    = double;
 
-// ==================== 常量 ====================
+// ==================== 配置 (→ config.hpp) ====================
+#include "config.hpp"
+
+// 兼容性别名 — 已有代码通过 constants::k* 引用，自动转发到 config::physics::
 namespace constants {
-    constexpr double kDegToRad  = 0.017453292519943295;
-    constexpr double kRadToDeg  = 57.29577951308232;
-    constexpr double kRe        = 6378137.0;
-    constexpr double kF         = 1.0 / 298.257;
-    constexpr double kWie       = 7.292115147e-5;  // rad/s
-    constexpr double kGravity0  = 9.8403698;        // m/s²
-    constexpr double kPi        = 3.141592653589793;
+    constexpr double kDegToRad  = config::physics::kDegToRad;
+    constexpr double kRadToDeg  = config::physics::kRadToDeg;
+    constexpr double kRe        = config::physics::kRe;
+    constexpr double kF         = config::physics::kF;
+    constexpr double kWie       = config::physics::kWie;
+    constexpr double kGravity0  = config::physics::kGravity0;
+    constexpr double kPi        = config::physics::kPi;
 }
 
 // ==================== IMU 单次采样数据（算法内部，已转 RFU） ====================
@@ -66,31 +69,6 @@ struct ErrorState {
 struct ImuCorrection {
     Vector3d gyro_bias{0.0, 0.0, 0.0};    // rad/s
     Vector3d accel_bias{0.0, 0.0, 0.0};   // m/s²
-};
-
-// ==================== 滤波器配置 ====================
-struct FilterConfig {
-    Second  discrete_period = 1.0;
-    Second  measurement_interval = 0.5;
-
-    double  init_att_err_arcsec = 150.0;
-    double  init_vel_err     = 0.6;
-    double  init_pos_err_m   = 50.0;
-    double  init_gyro_bias_dph = 0.1;
-    double  init_acc_bias_ug  = 100.0;
-
-    double  gyro_rw_arcsec    = 1.0;
-    double  acc_rw_ug         = 100.0;
-
-    double  tau_gyro  = 3600.0;
-    double  tau_acc   = 1800.0;
-
-    double  gps_pos_std_east  = 0.4;
-    double  gps_pos_std_north = 0.4;
-    double  gps_pos_std_up    = 0.1;
-    double  gps_vel_std       = 0.2;
-
-    // NHC / ZUPT 配置已移除 — 量测模型降维至 6 维（位置3 + 速度3）
 };
 
 // ==================== 量测模型 ====================

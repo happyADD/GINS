@@ -8,54 +8,39 @@
 class Kalman18StateFilter {
 public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-    void Initialize(const NavigationState& init_nav, const FilterConfig& cfg) {
-        config_ = cfg;
+    void Initialize(const NavigationState& init_nav) {
         double lat_rad = init_nav.latitude * constants::kDegToRad;
         double h = init_nav.altitude;
         double Rm = EarthMeridianRadius(lat_rad);
         double Rn = EarthPrimeVerticalRadius(lat_rad);
         double cl = std::cos(lat_rad);
         double arcsec = constants::kPi / (3600.0 * 180.0);
+        double dph_to_rps = constants::kPi / (3600.0 * 180.0 * 3600.0);  // deg/hr → rad/s
+        double g = constants::kGravity0;
 
         Vector18d Xerr0;
-        Xerr0(0)  = 150.0 * arcsec;  // φ_E
-        Xerr0(1)  = 150.0 * arcsec;  // φ_N
-        Xerr0(2)  = 300.0 * arcsec;  // φ_U
-        Xerr0(3)  = 0.6;             // δVe
-        Xerr0(4)  = 0.6;             // δVn
-        Xerr0(5)  = 0.6;             // δVu
-        Xerr0(6)  = 50.0 / (Rm + h); // δLat (rad)
-        Xerr0(7)  = 50.0 / (Rn + h) / cl; // δLon
-        Xerr0(8)  = 50.0;            // δh (m)
-        Xerr0(9)  = 0.1 * arcsec;    // ε_bx
-        Xerr0(10) = 0.1 * arcsec;    // ε_by
-        Xerr0(11) = 0.1 * arcsec;    // ε_bz
-        Xerr0(12) = 0.1 * arcsec;    // ε_rx
-        Xerr0(13) = 0.1 * arcsec;    // ε_ry
-        Xerr0(14) = 0.1 * arcsec;    // ε_rz
-        Xerr0(15) = 1e-4 * constants::kGravity0;
-        Xerr0(16) = 1e-4 * constants::kGravity0;
-        Xerr0(17) = 1e-4 * constants::kGravity0;
+        Xerr0(0)  = config::filter_init::kAttErrE_arcsec * arcsec;  // φ_E
+        Xerr0(1)  = config::filter_init::kAttErrN_arcsec * arcsec;  // φ_N
+        Xerr0(2)  = config::filter_init::kAttErrU_arcsec * arcsec;  // φ_U
+        Xerr0(3)  = config::filter_init::kVelErr_mps;               // δVe
+        Xerr0(4)  = config::filter_init::kVelErr_mps;               // δVn
+        Xerr0(5)  = config::filter_init::kVelErr_mps;               // δVu
+        Xerr0(6)  = config::filter_init::kPosErr_m / (Rm + h);      // δLat (rad)
+        Xerr0(7)  = config::filter_init::kPosErr_m / (Rn + h) / cl; // δLon
+        Xerr0(8)  = config::filter_init::kPosErr_m;                 // δh (m)
+        Xerr0(9)  = config::filter_init::kGyroBias_dph * dph_to_rps;   // ε_bx
+        Xerr0(10) = config::filter_init::kGyroBias_dph * dph_to_rps;   // ε_by
+        Xerr0(11) = config::filter_init::kGyroBias_dph * dph_to_rps;   // ε_bz
+        Xerr0(12) = config::filter_init::kGyroDrift_dph * dph_to_rps;  // ε_rx
+        Xerr0(13) = config::filter_init::kGyroDrift_dph * dph_to_rps;  // ε_ry
+        Xerr0(14) = config::filter_init::kGyroDrift_dph * dph_to_rps;  // ε_rz
+        Xerr0(15) = config::filter_init::kAccBias_ug * 1e-6 * g;       // ∇_ax
+        Xerr0(16) = config::filter_init::kAccBias_ug * 1e-6 * g;       // ∇_ay
+        Xerr0(17) = config::filter_init::kAccBias_ug * 1e-6 * g;       // ∇_az
 
         err_.P = Xerr0.array().square().matrix().asDiagonal();
         err_.x.setZero();
         ComputeStdDev(init_nav);
-    }
-
-    void Process(const NavigationState& nav, const Vector3d& Fn_proj,
-                 const GpsMeasurement& gps, ImuCorrection& out_correction) {
-        TimeUpdate(nav, Fn_proj, config_.discrete_period);
-        if (gps.valid) {
-            auto meas = BuildMeasurement(nav, gps);
-            MeasurementUpdate(meas);
-        }
-        ComputeStdDev(nav);
-        out_correction.gyro_bias(0) = err_.x(9)  + err_.x(12);
-        out_correction.gyro_bias(1) = err_.x(10) + err_.x(13);
-        out_correction.gyro_bias(2) = err_.x(11) + err_.x(14);
-        out_correction.accel_bias(0) = err_.x(15);
-        out_correction.accel_bias(1) = err_.x(16);
-        out_correction.accel_bias(2) = err_.x(17);
     }
 
     /// 仅执行量测更新与偏差提取，不执行时间预测（由 ProcessImu 驱动 TimeUpdate）
@@ -81,7 +66,9 @@ public:
         H.setZero();
         H(0, 3) = 1.0;  H(1, 4) = 1.0;  H(2, 5) = 1.0;
 
-        Eigen::Matrix3d R = Eigen::Matrix3d::Identity() * 1e-8;  // (0.0001 m/s)²
+        double zupt_var = config::measurement_noise::kZuptVelStd_mps
+                         * config::measurement_noise::kZuptVelStd_mps;
+        Eigen::Matrix3d R = Eigen::Matrix3d::Identity() * zupt_var;
         Vector3d Z = nav.velo_ned;
 
         Eigen::Matrix<double, 3, 18> HP = H * err_.P;
@@ -102,7 +89,6 @@ public:
 
 private:
     ErrorState    err_;
-    FilterConfig  config_;
     /* 预分配矩阵缓冲区 — 避免 ProcessImu 100Hz 路径上的栈分配 (≈12 KB → .bss) */
     Matrix18d                     scratch_F_;     // 2592 B  BuildFInto 输出 + DiscretizePhi 输入
     Matrix18d                     scratch_Phi_;   // 2592 B  DiscretizePhi 输出
@@ -129,13 +115,13 @@ public:
     void TimeUpdate(const NavigationState& nav, const Vector3d& Fn_proj, Second dt) {
         double T_D = dt;
 
-        BuildFInto(scratch_F_, nav, Fn_proj, nav.roll, nav.pitch, nav.yaw, config_);
+        BuildFInto(scratch_F_, nav, Fn_proj, nav.roll, nav.pitch, nav.yaw);
         BuildGInto(scratch_G_in_, nav.roll, nav.pitch, nav.yaw);
 
         DiscretizePhi(scratch_Phi_, scratch_F_, T_D, scratch_ident_);
         DiscretizeGamma(scratch_G_out_, scratch_F_, scratch_G_in_, T_D, scratch_ident_, scratch_F2_);
 
-        BuildProcessNoiseW9Into(scratch_W9_, config_, T_D);
+        BuildProcessNoiseW9Into(scratch_W9_, T_D);
         scratch_Q_.setZero();
         for (int i = 0; i < 9; ++i) scratch_Q_(i,i) = scratch_W9_(i) * scratch_W9_(i);
 
@@ -177,16 +163,20 @@ private:
         m.Z(0) = (nav.latitude  - gps.latitude)  * constants::kDegToRad * (Rm + h);
         m.Z(1) = (nav.longitude - gps.longitude) * constants::kDegToRad * (Rn + h) * cl;
         // RMC 不含海拔: 用当前导航海拔替代 → 高程创新=0, 保持系统稳定
-        m.Z(2) = (std::abs(gps.altitude) < 1e-6)
+        m.Z(2) = (std::abs(gps.altitude) < config::measurement_noise::kAltInvalidThresh)
                      ? 0.0
                      : (nav.altitude - gps.altitude);
-        m.R(0,0)=0.4*0.4; m.R(1,1)=0.4*0.4; m.R(2,2)=0.1*0.1;
+        double vrE = config::measurement_noise::kGpsPosStdEast_m;
+        double vrN = config::measurement_noise::kGpsPosStdNorth_m;
+        double vrU = config::measurement_noise::kGpsPosStdUp_m;
+        m.R(0,0)=vrE*vrE; m.R(1,1)=vrN*vrN; m.R(2,2)=vrU*vrU;
 
         // 速度量测
         m.H.block<3,3>(3,3) = Matrix3d::Identity();
         m.Z.segment<3>(3) = nav.velo_ned - gps.velo_ned;
-        m.R.block<3,3>(3,3) = Matrix3d::Identity() * (0.2 * 0.2);
-        m.R(5,5) = 1e6;              // V_u 不可用 — 极高噪声让 KF 忽略此项观测
+        double vrVel = config::measurement_noise::kGpsVelStd_mps;
+        m.R.block<3,3>(3,3) = Matrix3d::Identity() * (vrVel * vrVel);
+        m.R(5,5) = config::measurement_noise::kGpsVelUpIgnore;  // V_u 不可用 — 极高噪声让 KF 忽略此项观测
 
         return m;
     }

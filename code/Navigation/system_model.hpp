@@ -63,19 +63,19 @@ inline Eigen::Matrix<double, 9, 9> BuildFs(Degree roll, Degree pitch, Degree yaw
     return FS;
 }
 
-inline Eigen::Matrix<double, 9, 9> BuildFm(const FilterConfig& cfg) noexcept {
+inline Eigen::Matrix<double, 9, 9> BuildFm() noexcept {
     Eigen::Matrix<double, 9, 9> FM = Eigen::Matrix<double, 9, 9>::Zero();
-    FM(3,3) = FM(4,4) = FM(5,5) = -1.0 / cfg.tau_gyro;
-    FM(6,6) = FM(7,7) = FM(8,8) = -1.0 / cfg.tau_acc;
+    FM(3,3) = FM(4,4) = FM(5,5) = -1.0 / config::process_noise::kTauGyro_s;
+    FM(6,6) = FM(7,7) = FM(8,8) = -1.0 / config::process_noise::kTauAcc_s;
     return FM;
 }
 
 inline void BuildFInto(Matrix18d& F, const NavigationState& nav, const Vector3d& Fn_proj,
-                        Degree roll, Degree pitch, Degree yaw, const FilterConfig& cfg) noexcept {
+                        Degree roll, Degree pitch, Degree yaw) noexcept {
     F.setZero();
     F.block<9,9>(0,0) = BuildFn(nav, Fn_proj);
     F.block<9,9>(0,9) = BuildFs(roll, pitch, yaw);
-    F.block<9,9>(9,9) = BuildFm(cfg);
+    F.block<9,9>(9,9) = BuildFm();
 }
 
 inline void BuildGInto(Eigen::Matrix<double, 18, 9>& G, Degree roll, Degree pitch, Degree yaw) noexcept {
@@ -100,15 +100,23 @@ inline void DiscretizeGamma(Eigen::Matrix<double, 18, 9>& Gamma_out,
     Gamma_out = (I_scratch + 0.5 * F * T_D + 1.0/6.0 * F2_scratch * T_D * T_D) * G * T_D;
 }
 
-inline void BuildProcessNoiseW9Into(Vector18d& W, const FilterConfig& cfg, Second T_D) noexcept {
+inline void BuildProcessNoiseW9Into(Vector18d& W, Second T_D) noexcept {
     W.setZero();
     double arc = constants::kPi / (3600.0 * 180.0);
     double g = constants::kGravity0;
-    W(0) = 1.0 * arc;   W(1) = 1.0 * arc;   W(2) = 0.5 * arc;
-    W(3) = std::sqrt(2.0 * T_D / cfg.tau_gyro) * 0.1 * arc;
-    W(4) = std::sqrt(2.0 * T_D / cfg.tau_gyro) * 0.1 * arc;
-    W(5) = std::sqrt(2.0 * T_D / cfg.tau_gyro) * 0.1 * arc;
-    W(6) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
-    W(7) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
-    W(8) = std::sqrt(2.0 * T_D / cfg.tau_acc) * 0.0001 * g;
+    W(0) = config::process_noise::kAttRW_arcsec_per_rtHz * arc;
+    W(1) = config::process_noise::kAttRW_arcsec_per_rtHz * arc;
+    W(2) = config::process_noise::kAttRW_arcsec_per_rtHz * config::process_noise::kAttU_factor * arc;
+    W(3) = std::sqrt(2.0 * T_D / config::process_noise::kTauGyro_s)
+           * config::process_noise::kGyroRWS_arcsec * arc;
+    W(4) = std::sqrt(2.0 * T_D / config::process_noise::kTauGyro_s)
+           * config::process_noise::kGyroRWS_arcsec * arc;
+    W(5) = std::sqrt(2.0 * T_D / config::process_noise::kTauGyro_s)
+           * config::process_noise::kGyroRWS_arcsec * arc;
+    W(6) = std::sqrt(2.0 * T_D / config::process_noise::kTauAcc_s)
+           * config::process_noise::kAccRWS_ratio * g;
+    W(7) = std::sqrt(2.0 * T_D / config::process_noise::kTauAcc_s)
+           * config::process_noise::kAccRWS_ratio * g;
+    W(8) = std::sqrt(2.0 * T_D / config::process_noise::kTauAcc_s)
+           * config::process_noise::kAccRWS_ratio * g;
 }
