@@ -176,13 +176,17 @@ private:
         m.H.block<3,3>(0,6) = Eigen::DiagonalMatrix<double,3>(Rm, Rn * cl, 1.0);
         m.Z(0) = (nav.latitude  - gps.latitude)  * constants::kDegToRad * (Rm + h);
         m.Z(1) = (nav.longitude - gps.longitude) * constants::kDegToRad * (Rn + h) * cl;
-        m.Z(2) = nav.altitude  - gps.altitude;
+        // RMC 不含海拔: 用当前导航海拔替代 → 高程创新=0, 保持系统稳定
+        m.Z(2) = (std::abs(gps.altitude) < 1e-6)
+                     ? 0.0
+                     : (nav.altitude - gps.altitude);
         m.R(0,0)=0.4*0.4; m.R(1,1)=0.4*0.4; m.R(2,2)=0.1*0.1;
 
         // 速度量测
         m.H.block<3,3>(3,3) = Matrix3d::Identity();
         m.Z.segment<3>(3) = nav.velo_ned - gps.velo_ned;
         m.R.block<3,3>(3,3) = Matrix3d::Identity() * (0.2 * 0.2);
+        m.R(5,5) = 1e6;              // V_u 不可用 — 极高噪声让 KF 忽略此项观测
 
         return m;
     }

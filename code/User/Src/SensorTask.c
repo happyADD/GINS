@@ -1,6 +1,7 @@
 #include "SensorTask.h"
 
 #include "cmsis_os.h"
+#include <math.h>
 // 串口接收配置
 #define IMU_BUFFER_MAX 266
 uint8_t imuUartRxBuffer[1];
@@ -82,6 +83,8 @@ inline void toGnssData(GnssData_t *gnssData, GnssFix_t *gnssDataRaw)
     gnssData->longitude = Convert_to_degrees(gnssDataRaw->longitude);
     gnssData->E_W = gnssDataRaw->E_W[0];
     gnssData->altitude = atof(gnssDataRaw->altitude);
+    gnssData->velo_e = gnssDataRaw->velo_e;
+    gnssData->velo_n = gnssDataRaw->velo_n;
 }
 
 void ParseGpsBuffer(void)
@@ -91,8 +94,14 @@ void ParseGpsBuffer(void)
     char *subStringNext;
     char i = 0;
 
+    /* 从 buffer 头识别 NMEA 语句类型 */
+    bool is_rmc = (GnssDataRaw.GPS_Buffer[3] == 'R');
+    float speed_knots = 0.0f;
+    float course_deg   = 0.0f;
+
     GnssDataRaw.isGetData = false;
-    for (i = 0; i <= 9; i++)
+    int max_i = is_rmc ? 10 : 9;
+    for (i = 0; i <= max_i; i++)
     {
         if (i == 0)
         {
@@ -112,22 +121,52 @@ void ParseGpsBuffer(void)
                     CopyGpsField(GnssDataRaw.UTCTime, UTCTime_Length, subString, fieldLen);
                     break;
                 case 2:
-                    CopyGpsField(GnssDataRaw.latitude, latitude_Length, subString, fieldLen);
+                    if (is_rmc)
+                        GnssDataRaw.isUsefull = (subString[0] == 'A');  // RMC status  A=有效 V=无效
+                    else                                                        // GGA latitude
+                        CopyGpsField(GnssDataRaw.latitude, latitude_Length, subString, fieldLen);
                     break;
                 case 3:
-                    CopyGpsField(GnssDataRaw.N_S, N_S_Length, subString, fieldLen);
+                    if (is_rmc)                                                          // RMC latitude
+                        CopyGpsField(GnssDataRaw.latitude, latitude_Length, subString, fieldLen);
+                    else                                                                 // GGA N_S
+                        CopyGpsField(GnssDataRaw.N_S, N_S_Length, subString, fieldLen);
                     break;
                 case 4:
-                    CopyGpsField(GnssDataRaw.longitude, longitude_Length, subString, fieldLen);
+                    if (is_rmc)                                                          // RMC N_S
+                        CopyGpsField(GnssDataRaw.N_S, N_S_Length, subString, fieldLen);
+                    else                                                                 // GGA longitude
+                        CopyGpsField(GnssDataRaw.longitude, longitude_Length, subString, fieldLen);
                     break;
                 case 5:
-                    CopyGpsField(GnssDataRaw.E_W, E_W_Length, subString, fieldLen);
+                    if (is_rmc)                                                          // RMC longitude
+                        CopyGpsField(GnssDataRaw.longitude, longitude_Length, subString, fieldLen);
+                    else                                                                 // GGA E_W
+                        CopyGpsField(GnssDataRaw.E_W, E_W_Length, subString, fieldLen);
                     break;
                 case 6:
-                    GnssDataRaw.isUsefull = (subString[0] != '0');
+                    if (is_rmc)                                                          // RMC E_W
+                        CopyGpsField(GnssDataRaw.E_W, E_W_Length, subString, fieldLen);
+                    else                                                                 // GGA 定位质量
+                        GnssDataRaw.isUsefull = (subString[0] != '0');
+                    break;
+                case 7:
+                    if (is_rmc && fieldLen > 0) {
+                        char tmp[16]; size_t cl = (fieldLen < 15) ? fieldLen : 15;
+                        memcpy(tmp, subString, cl); tmp[cl] = '\0';
+                        speed_knots = (float)atof(tmp);
+                    }
+                    break;
+                case 8:
+                    if (is_rmc && fieldLen > 0) {
+                        char tmp[16]; size_t cl = (fieldLen < 15) ? fieldLen : 15;
+                        memcpy(tmp, subString, cl); tmp[cl] = '\0';
+                        course_deg = (float)atof(tmp);
+                    }
                     break;
                 case 9:
-                    CopyGpsField(GnssDataRaw.altitude, altitude_Length, subString, fieldLen);
+                    if (!is_rmc)
+                        CopyGpsField(GnssDataRaw.altitude, altitude_Length, subString, fieldLen);
                     break;
 
                 default:
@@ -142,6 +181,16 @@ void ParseGpsBuffer(void)
                 ErrorLog(2);
             }
         }
+    }
+
+    /* GPRMC: 用 speed/course 计算 V_e, V_n */
+    if (is_rmc) {
+        const float kts_to_mps = 0.5144444f;
+        float speed_mps = speed_knots * kts_to_mps;
+        float course_rad = course_deg * 0.0174532925f;
+        GnssDataRaw.velo_e = speed_mps * sinf(course_rad);
+        GnssDataRaw.velo_n = speed_mps * cosf(course_rad);
+        toGnssData(&GnssData, &GnssDataRaw);
     }
 }
 void ParseImuBuffer(void)
@@ -302,7 +351,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
             memset(USART_RX_BUF, 0, USART_REC_LEN);
         }
 
-        if (point1 >= 6 && USART_RX_BUF[0] == '$' && USART_RX_BUF[3] == 'G' && USART_RX_BUF[4] == 'G' && USART_RX_BUF[5] == 'A')
+        if (point1 >= 6 && USART_RX_BUF[0] == '$' &&
+            ((USART_RX_BUF[3] == 'G' && USART_RX_BUF[4] == 'G' && USART_RX_BUF[5] == 'A') ||
+             (USART_RX_BUF[3] == 'R' && USART_RX_BUF[4] == 'M' && USART_RX_BUF[5] == 'C')))
         {
             if (Res == '\n')
             {

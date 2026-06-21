@@ -20,6 +20,8 @@ inline void GnssToGps(const GnssData_t& src, GpsMeasurement& dst) {
     dst.latitude  = src.latitude;
     dst.longitude = src.longitude;
     dst.altitude  = src.altitude;
-    dst.velo_ned.setZero();      // $GPGGA 无速度，侧向约束 + 位置更新补偿
+    dst.velo_ned(0) = (double)src.velo_e;   // GPRMC 东向速度
+    dst.velo_ned(1) = (double)src.velo_n;   // GPRMC 北向速度
+    dst.velo_ned(2) = 0.0;                   // V_u 不可用, 由量测噪声抑制
     dst.valid     = true;
 }

@@ -52,6 +52,8 @@ typedef struct
 	char longitude[longitude_Length];	
 	char E_W[E_W_Length];
     char altitude[altitude_Length];
+    float velo_e;             // 东向速度 (m/s), 由 GPRMC speed/course 计算
+    float velo_n;             // 北向速度 (m/s), 由 GPRMC speed/course 计算
 	volatile char isUsefull;		
 } GnssFix_t;
 
@@ -64,6 +66,8 @@ typedef struct
 	float longitude;	
 	char E_W;
     float altitude;          // 海拔高度 (m)
+    float velo_e;             // 东向速度 (m/s)
+    float velo_n;             // 北向速度 (m/s)
 } GnssData_t;
 
 #endif /* __UNI_TYPEDEF_H__ */
