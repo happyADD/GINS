@@ -102,6 +102,9 @@ int main(void)
   MX_SPI5_Init();
   /* USER CODE BEGIN 2 */
 
+  /* 强制使能 GPIOH 时钟 — CubeMX 有时漏掉 LCD_CS/BL 所属端口 */
+  __HAL_RCC_GPIOH_CLK_ENABLE();
+
   /* CubeMX gpio.c 将 LCD_CS 初始设为 GPIO_PIN_RESET。
      在所有外设初始化完毕后、RTOS 调度器启动前，显式拉高 CS，
      确保 ST7789 在 LcdTask 拿到控制权前处于非选中状态。 */
