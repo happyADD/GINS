@@ -27,9 +27,11 @@ public:
         kf_main_.Initialize(nav_, cfg);
     }
 
-    /// 每个 IMU 样本调用一次（100 Hz）
+    /// 每个 IMU 样本调用一次（10 Hz）
     /// gyro: deg/s (RFU), accel: m/s² (RFU)
-    void ProcessImu(Second dt, const Vector3d& gyro_rfu_degps, const Vector3d& accel_rfu_mpss) {
+    /// do_zupt: 静态零速修正（ZUPT 阶段启用）
+    void ProcessImu(Second dt, const Vector3d& gyro_rfu_degps, const Vector3d& accel_rfu_mpss,
+                    bool do_zupt = false) {
         // IMU 误差补偿
         Vector3d gyro  = gyro_rfu_degps - imu_corr_.gyro_bias * constants::kRadToDeg;
         Vector3d accel = accel_rfu_mpss - imu_corr_.accel_bias;
@@ -51,6 +53,14 @@ public:
             Matrix3d Cnb = EulerToDcmNb(nav_.roll, nav_.pitch, nav_.yaw);
             Vector3d Fn_proj = Cnb.transpose() * accel;
             kf_main_.TimeUpdate(nav_, Fn_proj, dt);
+        }
+
+        // ZUPT 零速修正 — 以当前导航速度为量测，闭环反馈
+        if (do_zupt) {
+            kf_main_.ZeroVelocityUpdate(nav_);
+            ApplyCorrection(kf_main_.error_state().x, nav_, imu_corr_);
+            kf_main_.ResetState();
+            att_updater_.SyncQuaternion(nav_.roll, nav_.pitch, nav_.yaw);
         }
 
         t_since_gps_ += dt;

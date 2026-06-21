@@ -67,8 +67,7 @@ inline void CopyGpsField(char *dst, size_t dstSize, const char *src, size_t srcL
         copyLen = dstSize - 1;
 
     memcpy(dst, src, copyLen);
-    if (dst[0] < '0' || dst[0] > '9')
-        dst[copyLen] = '\0';
+    dst[copyLen] = '\0';
 }
 
 /* forward declare high-resolution helper used below */
@@ -87,6 +86,7 @@ inline void toGnssData(GnssData_t *gnssData, GnssFix_t *gnssDataRaw)
 
 void ParseGpsBuffer(void)
 {
+    __DMB();
     char *subString;
     char *subStringNext;
     char i = 0;
@@ -112,19 +112,19 @@ void ParseGpsBuffer(void)
                     CopyGpsField(GnssDataRaw.UTCTime, UTCTime_Length, subString, fieldLen);
                     break;
                 case 2:
-                    GnssDataRaw.isUsefull = (subString[0] == 'A');
-                    break;
-                case 3:
                     CopyGpsField(GnssDataRaw.latitude, latitude_Length, subString, fieldLen);
                     break;
-                case 4:
+                case 3:
                     CopyGpsField(GnssDataRaw.N_S, N_S_Length, subString, fieldLen);
                     break;
-                case 5:
+                case 4:
                     CopyGpsField(GnssDataRaw.longitude, longitude_Length, subString, fieldLen);
                     break;
-                case 6:
+                case 5:
                     CopyGpsField(GnssDataRaw.E_W, E_W_Length, subString, fieldLen);
+                    break;
+                case 6:
+                    GnssDataRaw.isUsefull = (subString[0] != '0');
                     break;
                 case 9:
                     CopyGpsField(GnssDataRaw.altitude, altitude_Length, subString, fieldLen);
@@ -314,6 +314,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
                 memset(GnssDataRaw.GPS_Buffer, 0, GPS_Buffer_Length);
                 memcpy(GnssDataRaw.GPS_Buffer, USART_RX_BUF, copyLen);
                 GnssDataRaw.GPS_Buffer[copyLen] = '\0';
+                __DMB();
                 GnssDataRaw.isGetData = true;
                 point1 = 0;
                 memset(USART_RX_BUF, 0, USART_REC_LEN);

@@ -14,13 +14,13 @@ void StartFusionTask(void *argument)
     (void)argument;
 
     /* ── 静态加速度调平（粗对准）──
-       采集 3 秒加速度数据，用平均重力矢量估计初始横滚/俯仰。
+       采集 15 秒加速度数据（10Hz = 150 样本），用平均重力矢量估计初始横滚/俯仰。
        航向无法从加速度计确定，设为 0。 */
     {
         Vector3d accel_sum = Vector3d::Zero();
         uint32_t  sample_cnt = 0;
         TickType_t t0 = osKernelGetTickCount();
-        constexpr TickType_t ALIGN_DURATION_MS = 3000;
+        constexpr TickType_t ALIGN_DURATION_MS = 5000;
         constexpr TickType_t ALIGN_PERIOD_MS   = 10;
 
         while ((osKernelGetTickCount() - t0) < ALIGN_DURATION_MS) {
@@ -59,6 +59,28 @@ void StartFusionTask(void *argument)
     uint8_t    imu_rate = 0;
     double     last_t = 0.0;
     bool       first_imu = true;
+
+    /* ── 零速修正（ZUPT）──
+       采集 5 秒 IMU 数据（10Hz = 50 样本），每步积分后做零速量测更新。
+       修正对准残余速度误差和 IMU 初始漂移。σ=1e-4 m/s，K≈0.9997。 */
+    {
+        TickType_t t0 = osKernelGetTickCount();
+        constexpr TickType_t ZUPT_DURATION_MS = 10;
+
+        while ((osKernelGetTickCount() - t0) < ZUPT_DURATION_MS) {
+            ImuMsg_t imuBuf;
+            if (xQueueReceive(imuDataQueueHandle, &imuBuf, 0) == pdPASS) {
+                ImuSample s;
+                ImuToSample(imuBuf, s);
+                double dt = (s.timestamp - last_t);
+                if (dt <= 0.0 || dt > 0.5) dt = 0.1;
+                last_t = s.timestamp;
+                g_nav.ProcessImu(dt, s.gyro, s.accel, true);  // do_zupt
+            }
+            osDelay(10);
+        }
+        first_imu = true;
+    }
 
     for (;;) {
         while (xQueueReceive(imuDataQueueHandle, &imuBuf, 0) == pdPASS) {

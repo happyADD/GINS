@@ -30,7 +30,7 @@ No CLI build command exists; builds are triggered through the EIDE extension UI.
 | Peripheral | Pin | Baud | Purpose |
 |---|---|---|---|
 | USART1 | PB6(TX)/PB7(RX) | 115200 | IMU sensor (WHEELTEC H30, custom `0x5953` frame protocol) |
-| USART2 | PD5(TX)/PD6(RX) | 115200 | `printf` debug output (fputc retargeted to USART2 TDR) |
+| USART2 | PA2(TX)/PA3(RX) | 115200 | `printf` debug output (fputc retargeted to USART2 TDR) |
 | UART5 | PC12(TX)/PB5(RX) | 9600 | GNSS module (NMEA `$GPGGA` sentences) |
 
 ## Critical Conventions

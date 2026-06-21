@@ -74,6 +74,28 @@ public:
         out_correction.accel_bias(2) = err_.x(17);
     }
 
+    /// 零速修正（ZUPT）— 以当前导航速度为量测，σ=1e-4 m/s
+    /// 仅作用于速度误差状态（3-5），K≈0.9997 一阶速度归零
+    void ZeroVelocityUpdate(const NavigationState& nav) {
+        Eigen::Matrix<double, 3, 18> H;
+        H.setZero();
+        H(0, 3) = 1.0;  H(1, 4) = 1.0;  H(2, 5) = 1.0;
+
+        Eigen::Matrix3d R = Eigen::Matrix3d::Identity() * 1e-8;  // (0.0001 m/s)²
+        Vector3d Z = nav.velo_ned;
+
+        Eigen::Matrix<double, 3, 18> HP = H * err_.P;
+        Eigen::Matrix3d S = HP * H.transpose() + R;
+        Eigen::Matrix<double, 18, 3> K = err_.P * H.transpose() * S.inverse();
+
+        err_.x += K * (Z - H * err_.x);
+
+        Matrix18d I_KH = Matrix18d::Identity() - K * H;
+        Matrix18d tmp = I_KH * err_.P;
+        err_.P.noalias() = tmp * I_KH.transpose() + K * R * K.transpose();
+        err_.P = 0.5 * (err_.P + err_.P.transpose());
+    }
+
     const ErrorState& error_state() const noexcept { return err_; }
     const Vector18d&   std_dev()    const noexcept { return err_.std_dev; }
     void ResetState() noexcept { err_.x.setZero(); }
