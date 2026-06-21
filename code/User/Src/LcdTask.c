@@ -132,6 +132,8 @@ void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi) {
 void StartLCDTask(void *argument) {
     (void)argument;
 
+    printf("[LCD] Task started\n");
+
     /* 注册任务句柄（供 ISR 通知使用） */
     LCD_RegisterTask(xTaskGetCurrentTaskHandle());
 
