@@ -65,7 +65,7 @@ namespace measurement_noise {
     // GPS 位置量测标准差
     constexpr double kGpsPosStdEast_m  = 0.4;     // 东向 σ (m)
     constexpr double kGpsPosStdNorth_m = 0.4;     // 北向 σ (m)
-    constexpr double kGpsPosStdUp_m    = 0.1;     // 天向 σ (m)
+    constexpr double kGpsPosStdUp_m    = 0.01;     // 天向 σ (m)
     // GPS 速度量测标准差
     constexpr double kGpsVelStd_mps    = 0.2;     // 水平速度 σ (m/s)
     constexpr double kGpsVelUpIgnore   = 1e6;     // 天向速度方差 → 忽略 (RMC 无 V_u)
