@@ -48,6 +48,7 @@ static HAL_StatusTypeDef SPI_Tx(uint8_t *p, uint16_t n) {
         HAL_SPI_DeInit(&hspi5);
         HAL_SPI_Init(&hspi5);
     }
+    osDelay(1);  // 给 ST7789 足够的命令间恢复时间
     return r;
 }
 
